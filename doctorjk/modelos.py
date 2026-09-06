@@ -238,6 +238,101 @@ class RemediationOutcome(str, Enum):
     DRY_RUN = "dry_run"
 
 
+class VerificationMatch(str, Enum):
+    """Cómo compara ejecutor.py la verificación de un paso de Modo 3."""
+
+    EXIT_CODE = "exit_code"
+    STDOUT_CONTAINS = "stdout_contains"
+    STDOUT_EQUALS = "stdout_equals"
+
+
+class AutomaticOutcome(str, Enum):
+    """Resultado de Modo 3, separado de Modo 2 para no mezclar contratos."""
+
+    RESOLVED = "resolved"
+    FAILED = "failed"
+    DRY_RUN = "dry_run"
+    NOT_ENABLED = "not_enabled"
+    INVALID_PLAN = "invalid_plan"
+
+
+@dataclass(frozen=True)
+class ExpectedResult:
+    """Oráculo estructurado para validar la verificación posterior al comando."""
+
+    match: VerificationMatch
+    value: str | int
+
+
+@dataclass(frozen=True)
+class CorrectionStep:
+    """Paso de corrección generado por Modo 3.
+
+    `argv` y `verify_argv` son tuplas, no cadenas de shell, para que la lista
+    blanca pueda validar comando y recurso sin interpretar metacaracteres.
+    """
+
+    argv: tuple[str, ...]
+    verify_argv: tuple[str, ...]
+    expected: ExpectedResult
+    continue_on: str
+    abort_on: str
+    justification: str
+    timeout_s: float
+
+
+@dataclass(frozen=True)
+class CorrectionPlan:
+    """Plan completo para un incidente ya diagnosticado con evidencia sanitizada."""
+
+    incident_id: str
+    summary: str
+    steps: tuple[CorrectionStep, ...]
+
+
+@dataclass(frozen=True)
+class CommandExecution:
+    """Resultado de un argv ejecutado por ejecutor.py, ya sanitizado."""
+
+    argv: tuple[str, ...]
+    exit_code: int | None
+    stdout: str
+    stderr: str
+    timed_out: bool
+
+
+@dataclass(frozen=True)
+class StepExecution:
+    """Bitácora de un paso de Modo 3: acción, verificación y decisión."""
+
+    index: int
+    step: CorrectionStep
+    action: CommandExecution | None
+    verification: CommandExecution | None
+    decision: str
+
+
+@dataclass(frozen=True)
+class EscalationState:
+    """Estado que explica por qué se abortó y qué quedó pendiente."""
+
+    reason: str
+    pending_steps: tuple[CorrectionStep, ...]
+
+
+@dataclass(frozen=True)
+class ExecutionResult:
+    """Bitácora completa de Modo 3 para journald e informe."""
+
+    incident_id: str
+    started_at: datetime
+    finished_at: datetime
+    outcome: AutomaticOutcome
+    dry_run: bool
+    steps: tuple[StepExecution, ...]
+    escalation: EscalationState | None
+
+
 @dataclass(frozen=True)
 class RemediationResult:
     """Bitácora de auditoría de un intento de corrección Modo 2 (tarea #201).

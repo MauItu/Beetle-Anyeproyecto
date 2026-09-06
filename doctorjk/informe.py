@@ -19,7 +19,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from doctorjk.modelos import Diagnosis, Incident, RemediationOutcome, RemediationResult
+from doctorjk.modelos import (
+    AutomaticOutcome,
+    Diagnosis,
+    ExecutionResult,
+    Incident,
+    RemediationOutcome,
+    RemediationResult,
+)
 
 log = logging.getLogger("doctorjk.informe")
 
@@ -238,3 +245,75 @@ def append_remediation(report_path: Path, result: RemediationResult) -> None:
         _write_atomic(report_path, current + render_remediation_section(result), 0o644)
     except OSError as error:
         log.error("no pude anexar la corrección a %s: %s", report_path, error)
+
+
+# ------------------------------------------------------- corrección (Modo 3)
+
+_AUTOMATIC_LABEL = {
+    AutomaticOutcome.RESOLVED: "Resuelto automáticamente",
+    AutomaticOutcome.FAILED: "Corrección abortada — requiere revisión manual",
+    AutomaticOutcome.DRY_RUN: "[DRY-RUN] Ningún comando fue ejecutado",
+    AutomaticOutcome.NOT_ENABLED: "No ejecutado — falta opt-in explícito",
+    AutomaticOutcome.INVALID_PLAN: "Plan inválido — requiere revisión manual",
+}
+
+
+def render_automatic_section(result: ExecutionResult) -> str:
+    """Arma la bitácora completa de Modo 3 para el informe.
+
+    La salida de comandos ya llega sanitizada desde ejecutor.py. Acá solo se
+    da formato para que la auditoría sea legible sin consultar journald.
+    """
+    lines = [
+        "",
+        "---",
+        "",
+        "## Corrección automática (Modo 3)",
+        "",
+        f"- **Resultado:** {_AUTOMATIC_LABEL[result.outcome]}",
+        f"- **Inicio:** {result.started_at.isoformat()}",
+        f"- **Fin:** {result.finished_at.isoformat()}",
+        f"- **Dry-run:** {'sí' if result.dry_run else 'no'}",
+    ]
+    if result.escalation is not None:
+        lines.append(f"- **Escalamiento:** {result.escalation.reason}")
+        lines.append(f"- **Pasos pendientes:** {len(result.escalation.pending_steps)}")
+    for step in result.steps:
+        lines += [
+            "",
+            f"### Paso {step.index}",
+            "",
+            f"- **Comando:** `{' '.join(step.step.argv)}`",
+            f"- **Verificación:** `{' '.join(step.step.verify_argv)}`",
+            f"- **Decisión:** {step.decision}",
+            f"- **Justificación:** {step.step.justification}",
+        ]
+        if step.action is not None:
+            lines += _render_command_block("acción", step.action.stdout, step.action.stderr)
+        if step.verification is not None:
+            lines += _render_command_block(
+                "verificación", step.verification.stdout, step.verification.stderr
+            )
+    return "\n".join(lines) + "\n"
+
+
+def _render_command_block(label: str, stdout: str, stderr: str) -> list[str]:
+    lines: list[str] = []
+    if stdout:
+        lines += ["", f"**stdout {label}:**", "```", stdout.rstrip(), "```"]
+    if stderr:
+        lines += ["", f"**stderr {label}:**", "```", stderr.rstrip(), "```"]
+    return lines
+
+
+def append_automatic_remediation(report_path: Path, result: ExecutionResult) -> None:
+    """Anexa la auditoría de Modo 3 con escritura atómica."""
+    try:
+        current = report_path.read_text(encoding="utf-8")
+    except OSError as error:
+        log.error("no pude leer %s para anexar Modo 3: %s", report_path, error)
+        return
+    try:
+        _write_atomic(report_path, current + render_automatic_section(result), 0o644)
+    except OSError as error:
+        log.error("no pude anexar Modo 3 a %s: %s", report_path, error)

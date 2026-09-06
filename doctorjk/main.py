@@ -21,7 +21,7 @@ import selectors
 import signal
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Sequence
@@ -29,9 +29,17 @@ from typing import Callable, Sequence
 import requests
 
 from doctorjk import informe, llm, monitor, recolector, remediador, sanitizador
-from doctorjk.config import AppConfig, ConfigError, load_config
+from doctorjk.config import AppConfig, ConfigError, RemediationMode, load_config
 from doctorjk.detector import Detector
-from doctorjk.modelos import Incident, IncidentState, SignalType, SystemSnapshot
+from doctorjk.modelos import (
+    AutomaticOutcome,
+    EscalationState,
+    ExecutionResult,
+    Incident,
+    IncidentState,
+    SignalType,
+    SystemSnapshot,
+)
 from doctorjk.pipeline import PipelineDeps, handle_incident
 
 logger = logging.getLogger(__name__)
@@ -41,6 +49,7 @@ DEFAULT_FIFO_PATH = "/run/doctorjk/trigger.fifo"
 # para pruebas o instalaciones no estándar.
 DEFAULT_CONFIG_PATH = "/etc/doctorjk/config.toml"
 DEFAULT_PROMPT_PATH = "/opt/doctorjk/prompts/diagnosticador.md"
+DEFAULT_PLANNER_PROMPT_PATH = "/opt/doctorjk/prompts/planificador.md"
 DEFAULT_SCRIPTS_DIR = "/opt/doctorjk/scripts-fix"
 # Tope de incidentes esperando su ventana +1 minuto (Gate 2.2): protege la
 # memoria si journalctl o systemctl se degradan y el agente confirma
@@ -80,6 +89,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--prompt",
         default=os.environ.get("DOCTORJK_PROMPT_PATH", DEFAULT_PROMPT_PATH),
         help=f"ruta del prompt de diagnóstico (default: {DEFAULT_PROMPT_PATH})",
+    )
+    parser.add_argument(
+        "--planner-prompt",
+        default=os.environ.get("DOCTORJK_PLANNER_PROMPT_PATH", DEFAULT_PLANNER_PROMPT_PATH),
+        help=f"ruta del prompt de Modo 3 (default: {DEFAULT_PLANNER_PROMPT_PATH})",
     )
     parser.add_argument(
         "--scripts-dir",
@@ -289,6 +303,7 @@ def build_incident_pipeline(
     prompt: str,
     session: object,
     scripts_dir: Path | None = None,
+    planner_prompt: str | None = None,
     interval_s: float | None = None,
     now_fn: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     remediation_command_prefix: tuple[str, ...] = ("sudo", "-n"),
@@ -360,7 +375,7 @@ def build_incident_pipeline(
             # actúe. La falla de persistencia ya quedó en journald por su
             # cuenta (informe.save_and_rotate); si no hay report_path, la
             # auditoría de la corrección también solo va a journald.
-            if scripts_dir is not None:
+            if scripts_dir is not None and config.remediation_mode is RemediationMode.SCRIPTS:
                 resultado = remediador.remediate(
                     pending_incident.incident,
                     config,
@@ -369,11 +384,66 @@ def build_incident_pipeline(
                 )
                 if report_path is not None:
                     informe.append_remediation(report_path, resultado)
+            elif config.remediation_mode is RemediationMode.AUTOMATIC and planner_prompt is not None:
+                resultado_automatico = _run_automatic_remediation(
+                    pending_incident.incident,
+                    config,
+                    planner_prompt,
+                    session,
+                    now,
+                )
+                if report_path is not None:
+                    informe.append_automatic_remediation(report_path, resultado_automatico)
 
     def next_wait(now: datetime) -> float:
         return seconds_until_next_event(pending, effective_interval, now)
 
     return process_snapshot, next_wait
+
+
+def _run_automatic_remediation(
+    incident: Incident,
+    config: AppConfig,
+    planner_prompt: str,
+    session: object,
+    now: datetime,
+) -> ExecutionResult:
+    """Prepara evidencia sanitizada para Modo 3 sin exponer evidencia cruda.
+
+    El pipeline de diagnóstico ya sanitizó su propia copia, pero no la expone
+    hacia afuera. Recolectar otra vez es más simple y mantiene la frontera dura:
+    remediador.remediate_automatically() solo acepta SanitizedEvidence.
+    """
+    try:
+        evidence = recolector.collect_evidence(
+            incident,
+            reports_dir=config.reports_dir,
+            now=now,
+            command_timeout_s=config.command_timeout_s,
+        )
+    except OSError as error:
+        logger.error("Modo 3: no pude recolectar evidencia para planificar: %s", error)
+        started_at = datetime.now(timezone.utc)
+        return ExecutionResult(
+            incident_id=incident.incident_id,
+            started_at=started_at,
+            finished_at=started_at,
+            outcome=AutomaticOutcome.INVALID_PLAN,
+            dry_run=config.dry_run,
+            steps=(),
+            escalation=EscalationState(
+                reason="no se pudo recolectar evidencia sanitizada para Modo 3",
+                pending_steps=(),
+            ),
+        )
+    sanitized = sanitizador.sanitize_evidence(evidence)
+    return remediador.remediate_automatically(
+        incident,
+        sanitized,
+        planner_prompt,
+        config,
+        session,
+    )
 
 
 def build_app(args: argparse.Namespace) -> AppContext:
@@ -388,6 +458,7 @@ def build_app(args: argparse.Namespace) -> AppContext:
         config = load_config(config_path)
     except ConfigError as error:
         raise SystemExit(f"configuración inválida en {config_path}: {error}") from error
+    config = _apply_cli_safety_overrides(config, args.auto_fix, args.dry_run)
 
     prompt_path = Path(args.prompt)
     try:
@@ -395,11 +466,26 @@ def build_app(args: argparse.Namespace) -> AppContext:
     except OSError as error:
         raise SystemExit(f"no se pudo leer el prompt en {prompt_path}: {error}") from error
 
+    planner_prompt = None
+    if config.remediation_mode is RemediationMode.AUTOMATIC:
+        planner_prompt_path = Path(args.planner_prompt)
+        try:
+            planner_prompt = planner_prompt_path.read_text(encoding="utf-8")
+        except OSError as error:
+            raise SystemExit(
+                f"no se pudo leer el prompt de Modo 3 en {planner_prompt_path}: {error}"
+            ) from error
+
     interval_s = args.interval if args.interval is not None else config.monitor_interval_s
 
     session = requests.Session()
     on_snapshot, next_wait = build_incident_pipeline(
-        config, prompt, session, scripts_dir=Path(args.scripts_dir), interval_s=interval_s
+        config,
+        prompt,
+        session,
+        scripts_dir=Path(args.scripts_dir),
+        planner_prompt=planner_prompt,
+        interval_s=interval_s,
     )
     monitored_service_names = _monitored_service_names(config)
 
@@ -414,6 +500,36 @@ def build_app(args: argparse.Namespace) -> AppContext:
         next_wakeup_delay=next_wait,
         close=session.close,
     )
+
+
+def _apply_cli_safety_overrides(
+    config: AppConfig, cli_auto_fix: bool, cli_dry_run: bool
+) -> AppConfig:
+    """Resuelve precedencia CLI/TOML para flags de seguridad.
+
+    TOML define el modo persistente; CLI puede endurecer a dry-run o habilitar
+    ejecución real para una corrida explícita. argparse ya rechazó ambos flags
+    juntos, así que acá solo se registra qué fuente ganó.
+    """
+    if cli_dry_run:
+        logger.info(
+            "precedencia de seguridad: CLI --dry-run pisa config.toml "
+            "(auto_fix=false, dry_run=true)"
+        )
+        return replace(config, auto_fix=False, dry_run=True)
+    if cli_auto_fix:
+        logger.info(
+            "precedencia de seguridad: CLI --auto-fix pisa config.toml "
+            "(auto_fix=true, dry_run=false)"
+        )
+        return replace(config, auto_fix=True, dry_run=False)
+    logger.info(
+        "precedencia de seguridad: se usa config.toml "
+        "(auto_fix=%s, dry_run=%s)",
+        config.auto_fix,
+        config.dry_run,
+    )
+    return config
 
 
 # ------------------------------------------------------------------- FIFO

@@ -30,7 +30,19 @@ from pathlib import Path
 
 from doctorjk.clasificador import classify
 from doctorjk.config import AppConfig, RemediationMode
-from doctorjk.modelos import Incident, RemediationOutcome, RemediationResult, SignalType
+from doctorjk.ejecutor import execute_plan
+from doctorjk.lista_blanca import build_policy
+from doctorjk.modelos import (
+    AutomaticOutcome,
+    EscalationState,
+    ExecutionResult,
+    Incident,
+    RemediationOutcome,
+    RemediationResult,
+    SanitizedEvidence,
+    SignalType,
+)
+from doctorjk.planificador import PlanError, PlannerConfig, plan_correction
 from doctorjk.sanitizador import sanitize
 
 logger = logging.getLogger(__name__)
@@ -207,3 +219,75 @@ def _log_result(result: RemediationResult) -> None:
         result.stdout,
         result.stderr,
     )
+
+
+def remediate_automatically(
+    incident: Incident,
+    evidence: SanitizedEvidence,
+    prompt: str,
+    config: AppConfig,
+    session: object,
+) -> ExecutionResult:
+    """Orquesta Modo 3: plan estricto -> lista blanca -> ejecución/auditoría.
+
+    La evidencia debe llegar ya sanitizada. Este módulo no acepta `Evidence`
+    cruda para sostener la misma frontera de privacidad que llm.py.
+    """
+    started_at = datetime.now(timezone.utc)
+    if config.remediation_mode is not RemediationMode.AUTOMATIC:
+        result = ExecutionResult(
+            incident_id=incident.incident_id,
+            started_at=started_at,
+            finished_at=started_at,
+            outcome=AutomaticOutcome.NOT_ENABLED,
+            dry_run=config.dry_run,
+            steps=(),
+            escalation=EscalationState(
+                reason='modo_remediacion no es "automatico"',
+                pending_steps=(),
+            ),
+        )
+        return result
+    if not config.dry_run and not config.auto_fix:
+        result = ExecutionResult(
+            incident_id=incident.incident_id,
+            started_at=started_at,
+            finished_at=started_at,
+            outcome=AutomaticOutcome.NOT_ENABLED,
+            dry_run=config.dry_run,
+            steps=(),
+            escalation=EscalationState(
+                reason="auto_fix=false: Modo 3 no puede ejecutar de verdad",
+                pending_steps=(),
+            ),
+        )
+        return result
+
+    planner_config = PlannerConfig(
+        base_url=config.llm_url,
+        model=config.llm_model,
+        api_key=config.llm_api_key,
+        timeout_s=config.llm_timeout_s,
+    )
+    try:
+        plan = plan_correction(evidence, prompt, planner_config, session)
+    except PlanError as error:
+        logger.error("Modo 3: plan inválido para %s: %s", incident.incident_id, error)
+        return ExecutionResult(
+            incident_id=incident.incident_id,
+            started_at=started_at,
+            finished_at=datetime.now(timezone.utc),
+            outcome=AutomaticOutcome.INVALID_PLAN,
+            dry_run=config.dry_run,
+            steps=(),
+            escalation=EscalationState(reason=sanitize(str(error)), pending_steps=()),
+        )
+
+    result = execute_plan(
+        plan,
+        build_policy(config),
+        dry_run=config.dry_run,
+        auto_fix=config.auto_fix,
+        use_privileged_helper=True,
+    )
+    return result

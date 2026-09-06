@@ -9,6 +9,7 @@ import pytest
 
 from doctorjk.informe import (
     EVIDENCE_SUFFIX,
+    append_automatic_remediation,
     append_remediation,
     render_report,
     rotate_reports,
@@ -16,12 +17,20 @@ from doctorjk.informe import (
     write_report,
 )
 from doctorjk.modelos import (
+    AutomaticOutcome,
+    CorrectionPlan,
+    CorrectionStep,
+    EscalationState,
+    ExecutionResult,
+    ExpectedResult,
     Diagnosis,
     Incident,
     IncidentState,
     RemediationOutcome,
     RemediationResult,
     SignalType,
+    StepExecution,
+    VerificationMatch,
 )
 
 AHORA = datetime(2026, 8, 26, 4, 15, 0, tzinfo=timezone.utc)
@@ -253,3 +262,41 @@ def test_append_remediation_marca_dry_run_sin_confundirlo_con_resuelto(tmp_path:
     contenido = destino.read_text(encoding="utf-8")
     assert "[DRY-RUN] Ningún comando fue ejecutado" in contenido
     assert "Resuelto automáticamente" not in contenido
+
+
+# ------------------------------------------------- corrección automática (Modo 3)
+
+
+def _resultado_modo3(outcome: AutomaticOutcome) -> ExecutionResult:
+    step = CorrectionStep(
+        argv=("systemctl", "restart", "app.service"),
+        verify_argv=("systemctl", "is-active", "app.service"),
+        expected=ExpectedResult(VerificationMatch.STDOUT_CONTAINS, "active"),
+        continue_on="seguir",
+        abort_on="escalar",
+        justification="unidad aprobada",
+        timeout_s=30.0,
+    )
+    escalation = None
+    if outcome is AutomaticOutcome.FAILED:
+        escalation = EscalationState("verificación inesperada", pending_steps=())
+    return ExecutionResult(
+        incident_id="inc-1",
+        started_at=AHORA,
+        finished_at=AHORA + timedelta(seconds=2),
+        outcome=outcome,
+        dry_run=outcome is AutomaticOutcome.DRY_RUN,
+        steps=(StepExecution(1, step, None, None, "validado"),),
+        escalation=escalation,
+    )
+
+
+def test_append_automatic_remediation_marca_dry_run(tmp_path: Path):
+    destino = write_report(_diagnostico(), _incidente(), tmp_path, AHORA)
+
+    append_automatic_remediation(destino, _resultado_modo3(AutomaticOutcome.DRY_RUN))
+
+    contenido = destino.read_text(encoding="utf-8")
+    assert "## Corrección automática (Modo 3)" in contenido
+    assert "[DRY-RUN] Ningún comando fue ejecutado" in contenido
+    assert "systemctl restart app.service" in contenido

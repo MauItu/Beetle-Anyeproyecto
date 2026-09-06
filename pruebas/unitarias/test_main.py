@@ -23,6 +23,7 @@ from doctorjk.config import RemediationMode
 from doctorjk.main import (
     AppContext,
     PendingIncident,
+    _apply_cli_safety_overrides,
     build_app,
     build_incident_pipeline,
     ensure_fifo,
@@ -98,6 +99,24 @@ def test_defaults_son_seguros():
 def test_auto_fix_y_dry_run_son_incompatibles():
     with pytest.raises(SystemExit):
         parse_args(["--auto-fix", "--dry-run"])
+
+
+def test_cli_auto_fix_pisa_config_toml(tmp_path):
+    config = _config_de_prueba(tmp_path, auto_fix=False, dry_run=True)
+
+    resolved = _apply_cli_safety_overrides(config, cli_auto_fix=True, cli_dry_run=False)
+
+    assert resolved.auto_fix is True
+    assert resolved.dry_run is False
+
+
+def test_cli_dry_run_pisa_config_toml(tmp_path):
+    config = _config_de_prueba(tmp_path, auto_fix=True, dry_run=False)
+
+    resolved = _apply_cli_safety_overrides(config, cli_auto_fix=False, cli_dry_run=True)
+
+    assert resolved.auto_fix is False
+    assert resolved.dry_run is True
 
 
 def test_intervalo_cero_se_rechaza():

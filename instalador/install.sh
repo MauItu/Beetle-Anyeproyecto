@@ -94,6 +94,7 @@ fi
 install -m 0755 "$REPO/doctorjk/trigger.sh" "$PREFIX/doctorjk/trigger.sh"
 install -d -m 0755 "$PREFIX/prompts"
 install -m 0644 "$REPO/prompts/diagnosticador.md" "$PREFIX/prompts/diagnosticador.md"
+install -m 0644 "$REPO/prompts/planificador.md" "$PREFIX/prompts/planificador.md"
 install -m 0644 "$REPO/pyproject.toml" "$PREFIX/pyproject.toml"
 # Las unidades systemd apuntan Documentation= acá (defecto 13); sin copiarlo,
 # `systemctl status` ofrece un enlace roto.
@@ -220,9 +221,9 @@ chmod 0600 "$CONFIG_DIR/.env"
 
 # ---------------------------------------------------- 5. privilegios del Modo 2
 # doctorjk corre sin privilegios (CONTEXTO-IA.md §8.5); estos cuatro scripts
-# ya vetted son la ÚNICA escalación permitida, cada uno por su ruta exacta.
-# Nunca un systemctl/find suelto, nunca shell genérico (tareas #199-202,
-# plan-finalizacion-mvp.md §4.1).
+# vetted y el helper de Modo 3 son la ÚNICA escalación permitida, cada uno
+# por su ruta exacta. Nunca un systemctl/find suelto, nunca shell genérico
+# (tareas #199-202, plan-finalizacion-mvp.md §4.1).
 
 step "Instalando privilegios de Modo 2 (sudoers)"
 
@@ -230,18 +231,19 @@ SUDOERS_TMP="$(mktemp)"
 trap 'rm -f "$SUDOERS_TMP"' EXIT
 cat > "$SUDOERS_TMP" <<SUDOERS_EOF
 # Generado por instalador/install.sh -- no editar a mano, se sobrescribe en
-# cada instalación. Cuatro rutas exactas, nada más.
+# cada instalación. Rutas exactas, nada más.
 doctorjk ALL=(root) NOPASSWD: $PREFIX/scripts-fix/fix_disco.sh
 doctorjk ALL=(root) NOPASSWD: $PREFIX/scripts-fix/fix_servicio.sh
 doctorjk ALL=(root) NOPASSWD: $PREFIX/scripts-fix/fix_memoria.sh
 doctorjk ALL=(root) NOPASSWD: $PREFIX/scripts-fix/fix_puerto.sh
+doctorjk ALL=(root) NOPASSWD: $PREFIX/venv/bin/python3 -I -m doctorjk.ayudante_privilegiado
 SUDOERS_EOF
 
 visudo -cf "$SUDOERS_TMP" || fatal "el sudoers generado para Modo 2 no es válido, no se instala"
 install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/doctorjk
 rm -f "$SUDOERS_TMP"
 trap - EXIT
-info "sudoers instalado: 4 scripts exactos, sin shell genérico"
+info "sudoers instalado: scripts exactos y helper de Modo 3, sin shell genérico"
 
 # Verificación de autorización, NUNCA de ejecución (corregido 2026-09-01
 # tras hallazgo de auditoría: la versión anterior corría fix_disco.sh de
@@ -254,6 +256,11 @@ if runuser -u "$SERVICE_USER" -- sudo -n -l "$PREFIX/scripts-fix/fix_disco.sh" /
   info "verificado: sudoers autoriza a $SERVICE_USER a escalar a los scripts de Modo 2"
 else
   fatal "sudoers no autoriza a $SERVICE_USER para Modo 2; revisar /etc/sudoers.d/doctorjk"
+fi
+if runuser -u "$SERVICE_USER" -- sudo -n -l "$PREFIX/venv/bin/python3" -I -m doctorjk.ayudante_privilegiado >/dev/null 2>&1; then
+  info "verificado: sudoers autoriza el helper exacto de Modo 3"
+else
+  fatal "sudoers no autoriza el helper de Modo 3; revisar /etc/sudoers.d/doctorjk"
 fi
 
 # --------------------------------------------------------------- 6. servicios

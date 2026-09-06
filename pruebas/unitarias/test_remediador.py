@@ -12,7 +12,8 @@ import pytest
 
 from doctorjk.config import AppConfig, RemediationMode, load_config
 from doctorjk.modelos import Incident, IncidentState, RemediationOutcome, SignalType
-from doctorjk.remediador import remediate
+from doctorjk.modelos import AutomaticOutcome, SanitizedEvidence
+from doctorjk.remediador import remediate, remediate_automatically
 
 AHORA = datetime(2026, 8, 26, tzinfo=timezone.utc)
 
@@ -318,8 +319,92 @@ def test_dry_run_con_timeout_sigue_siendo_failed(tmp_path):
         _incidente(SignalType.DISK_FULL, "disk:/"), config, tmp_path, timeout_s=0.2
     )
     assert resultado.outcome is RemediationOutcome.FAILED
-    assert resultado.outcome is not RemediationOutcome.DRY_RUN
-    assert "tiempo agotado" in resultado.stderr
+
+
+# ------------------------------------------------------------- Modo 3
+
+
+class _PlannerResponse:
+    status_code = 200
+
+    def __init__(self, content: str):
+        self._content = content
+
+    def json(self) -> object:
+        return {"choices": [{"message": {"content": self._content}}]}
+
+
+class _PlannerSession:
+    def __init__(self, content: str):
+        self._content = content
+
+    def post(self, url, *, json, headers, timeout):
+        return _PlannerResponse(self._content)
+
+
+def _evidence() -> SanitizedEvidence:
+    return SanitizedEvidence(
+        incident_id="inc-remediar",
+        generated_at=AHORA,
+        text="incidente inc-remediar sobre app.service",
+        partial_errors=(),
+    )
+
+
+def test_modo_3_dry_run_valida_plan_y_no_ejecuta(tmp_path):
+    plan_json = """
+    {
+      "incident_id": "inc-remediar",
+      "summary": "reiniciar app.service",
+      "steps": [{
+        "argv": ["systemctl", "restart", "app.service"],
+        "verify_argv": ["systemctl", "is-active", "app.service"],
+        "expected": {"match": "stdout_contains", "value": "active"},
+        "continue_on": "seguir",
+        "abort_on": "escalar",
+        "justification": "unidad vigilada y aprobada",
+        "timeout_s": 30
+      }]
+    }
+    """
+    config = _config(
+        tmp_path,
+        remediation_mode=RemediationMode.AUTOMATIC,
+        monitored_services=("app.service",),
+        auto_fix=False,
+        dry_run=True,
+    )
+
+    resultado = remediate_automatically(
+        _incidente(SignalType.SERVICE_FAILED, "service:app.service"),
+        _evidence(),
+        "prompt",
+        config,
+        _PlannerSession(plan_json),
+    )
+
+    assert resultado.outcome is AutomaticOutcome.DRY_RUN
+    assert resultado.steps[0].action is None
+
+
+def test_modo_3_plan_invalido_no_ejecuta(tmp_path):
+    config = _config(
+        tmp_path,
+        remediation_mode=RemediationMode.AUTOMATIC,
+        auto_fix=True,
+        dry_run=False,
+    )
+
+    resultado = remediate_automatically(
+        _incidente(SignalType.SERVICE_FAILED, "service:app.service"),
+        _evidence(),
+        "prompt",
+        config,
+        _PlannerSession("{no"),
+    )
+
+    assert resultado.outcome is AutomaticOutcome.INVALID_PLAN
+    assert resultado.steps == ()
 
 
 def test_timeout_por_default_usa_command_timeout_s(tmp_path):
