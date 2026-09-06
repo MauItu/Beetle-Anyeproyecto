@@ -31,7 +31,8 @@
 # es un argumento; ver esa cabecera).
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=comun.sh
+# ruta resuelta en runtime: CI no sigue $DIR
+# shellcheck disable=SC1091
 source "$DIR/comun.sh"
 
 port="${1:-}"

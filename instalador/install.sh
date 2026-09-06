@@ -34,6 +34,8 @@ step "Verificando el sistema"
 command -v systemctl >/dev/null 2>&1 || fatal "systemd no esta disponible; Doctor J/K lo requiere"
 
 if [[ -r /etc/os-release ]]; then
+  # archivo del sistema, no del repo: CI no puede seguirlo
+  # shellcheck disable=SC1091
   . /etc/os-release
   case "${ID:-}${ID_LIKE:-}" in
     *debian*|*ubuntu*) info "distribucion: ${PRETTY_NAME:-desconocida}" ;;

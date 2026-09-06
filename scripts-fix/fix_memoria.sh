@@ -30,7 +30,8 @@
 # define comun.sh (ver esa cabecera para el porqué).
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=comun.sh
+# ruta resuelta en runtime: CI no sigue $DIR
+# shellcheck disable=SC1091
 source "$DIR/comun.sh"
 
 unit="$(read_config_attr approved_memory_unit)"
