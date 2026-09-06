@@ -414,9 +414,9 @@ sintético de este protocolo (`doctorjk-test-occupier.service`) va SOLO en
   Para no multiplicar reinicios, todas las claves temporales de una fase se
   editan juntas y se reinicia una sola vez por fase.
 - Nunca se toca `nginx`, `postgresql@16-main` ni `appcarga` reales — todos
-  los incidentes se provocan con unidades `systemd-run` transitorias
-  propias, nunca persistidas a disco (si algo queda mal, un reboot del VPS
-  las borra igual, aunque no debería hacer falta llegar a eso).
+  los incidentes se provocan con unidades `doctorjk-test-*` propias. Dos
+  usan unit files efímeros bajo `/run/systemd/system/` y las demás son
+  transitorias con `systemd-run`; ninguna persiste tras un reboot.
 - Ningún incidente real (Fase C/D) corre sin que antes `curl` confirme que
   el stub de LLM local responde (§9.2.2) — así "sin Cloudflare" y "probar
   el pipeline completo" dejan de ser incompatibles.
@@ -439,8 +439,8 @@ sintético de este protocolo (`doctorjk-test-occupier.service`) va SOLO en
   degradar sin riesgo, no por descuido; el razonamiento completo está en
   ese paso.
 - **Por qué sigue sin hacer falta un snapshot nuevo:** cada mutación es
-  reversible por diseño (unidades transitorias que nunca tocan disco,
-  backup único de `config.toml` antes de tocar nada, reinstalación
+  reversible por diseño (unidades efímeras limitadas a `/run`, backup
+  único de `config.toml` antes de tocar nada, reinstalación
   idempotente ya probada en local). Se revisita esta decisión si algún paso
   revela lo contrario.
 
@@ -482,6 +482,10 @@ tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "sudo /tmp/doctorjk-deploy/ins
 # hallazgo 1 de §9.4) -- que es también el estado exacto al que debe
 # volver la Fase E.
 tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
+  if sudo test -e /etc/doctorjk/config.toml.bak-gate44; then
+    echo 'ABORTAR: config.toml.bak-gate44 ya existe -- conservar e investigar el intento anterior' >&2
+    exit 1
+  fi
   sudo cp /etc/doctorjk/config.toml /etc/doctorjk/config.toml.bak-gate44
 "
 ```
@@ -757,11 +761,29 @@ tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
   ~10 s en vez de los `30 s × 2` (60 s) de producción.
 
 ```bash
-tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "sudo systemctl restart doctorjk.service"
+tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
+  set -euo pipefail
+  sudo systemctl restart doctorjk.service
+  sudo /opt/doctorjk/venv/bin/python3 -I -c '
+from pathlib import Path
+from doctorjk.config import load_config
+config = load_config(Path(\"/etc/doctorjk/config.toml\"))
+assert config.llm_url == \"http://127.0.0.1:8998/v1/chat/completions\"
+assert config.dry_run is True
+assert config.auto_fix is False
+'
+  curl -sf -X POST http://127.0.0.1:8998/v1/chat/completions -d '{}' \
+    | grep -q 'Diagnostico simulado'
+  sudo systemctl is-active --quiet doctorjk.service doctorjk-test-svc.service \
+    doctorjk-test-owner.service doctorjk-test-llmstub.service
+"
 ```
 
-Verificar en journal que no hay errores de `ConfigError` tras el reinicio y
-que ambas unidades siguen activas.
+Este gate machine-enforced confirma la URL local **antes de provocar el
+primer incidente**. `llm.py` solo usa la URL cargada (no tiene una segunda
+URL de fallback), así que una config distinta aborta el protocolo antes de
+que exista una oportunidad de llamar a Cloudflare. Verificar además en el
+journal que no hay errores de `ConfigError` tras el reinicio.
 
 #### 9.2.2 Stub de LLM efímero (corrección del hallazgo 5)
 
@@ -779,21 +801,22 @@ exacto que espera `llm.py::_extract_content()`:
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-RESPUESTA = {
+RESPONSE = {
     "choices": [{"message": {"content": "Diagnostico simulado por el stub de validacion (Gate 4.4)."}}]
 }
 
 class Handler(BaseHTTPRequestHandler):
-    def do_POST(self):
+    def do_POST(self) -> None:
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        body = json.dumps(RESPUESTA).encode("utf-8")
+        body = json.dumps(RESPONSE).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, fmt, *args):
+    def log_message(self, format_string: str, *args: object) -> None:
+        # El stub no contamina journald con una línea por petición de prueba.
         pass
 
 if __name__ == "__main__":
@@ -911,7 +934,7 @@ tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
   cat > /tmp/doctorjk-memhog.py <<'PYEOF'
 <contenido de abajo, sin indentar>
 PYEOF
-  echo 'fb4869cac0160ed3a862cc21be4ab78fa7b75d77d136fdf25b043fc016227c0e  /tmp/doctorjk-memhog.py' \
+  echo '2c134e1696521c593d65b5beb469d3c3a77ff049588c2590f6e738ce3c44a063  /tmp/doctorjk-memhog.py' \
     | sha256sum -c - \
     || { echo 'memhog.py no coincide con el esperado -- no usar' >&2; exit 1; }
   python3 -m py_compile /tmp/doctorjk-memhog.py \
@@ -927,18 +950,18 @@ comando):
 #!/usr/bin/env python3
 # Memhog sintetico acotado por MemoryMax del cgroup, para validar
 # fix_memoria.sh sin tocar memoria real fuera del cgroup (Gate 4.4).
-import os
 import time
+from pathlib import Path
 
-MARCADOR = "/run/doctorjk-test-memhog.marker"
+MARKER = Path("/run/doctorjk-test-memhog.marker")
 
-if os.path.exists(MARCADOR):
+if MARKER.exists():
     time.sleep(1_000_000)  # ya asigno una vez: el restart debe liberar, no repetir
 else:
-    open(MARCADOR, "w").close()
-    bloque = bytearray(1000 * 1024 * 1024)
-    for i in range(0, len(bloque), 4096):
-        bloque[i] = 1  # tocar cada pagina para que cuente como RSS real del cgroup
+    MARKER.touch()
+    block = bytearray(1000 * 1024 * 1024)
+    for index in range(0, len(block), 4096):
+        block[index] = 1  # tocar cada pagina para que cuente como RSS real del cgroup
     time.sleep(1_000_000)
 ```
 
@@ -1025,7 +1048,13 @@ hardening (mismo razonamiento que el propio comentario de
 montaje se heredan por fork/exec, y `sudo` no los levanta aunque el hijo
 pase a UID 0).
 
-`/run/systemd/system/doctorjk.service.d/99-gate44-aislar-logs.conf`:
+`/run/systemd/system/doctorjk.service.d/90-doctorjk-gate4-log-isolation.conf`
+-- nombre exclusivo a propósito, no un genérico como `override.conf`:
+así el cleanup puede borrar **solo este archivo**, nunca el directorio
+`doctorjk.service.d/` entero, que podría tener drop-ins ajenos sin
+relación con Gate 4.4 (hallazgo de revisión, antes de correr nada: un
+`rm -rf` sobre ese directorio sería tan peligroso como uno sobre
+`/var/log` mismo -- destruye lo que no es nuestro):
 ```ini
 [Service]
 # Efimero (Gate 4.4): redirige /var/log y /run/log/journal, DENTRO del
@@ -1082,24 +1111,181 @@ podrían borrar de verdad -- y dos conjuntos, no uno:
   un archivo activo que cambió de tamaño no cuenta como divergencia, uno
   que dejó de existir sí.
 
+**Fail-safe frente a salidas tempranas de `set -e` (corrección de
+revisión):** cada bloque que puede dejar activo el `BindPaths` usa
+`set -Eeuo pipefail`, registra un `trap ERR` antes de la primera mutación
+y concentra la restauración en `cleanup_isolation()`. La función no usa
+una guardia booleana: marcar el rollback como "hecho" antes de terminar
+haría imposible reintentar una retirada parcial. En su lugar, todas sus
+operaciones son idempotentes y cada error se acumula sin cortar los pasos
+restantes; si el primer intento falla, el trap puede ejecutarla de nuevo.
+El handler desactiva su propio trap y `set -e` antes de restaurar para que,
+por ejemplo, un fallo de `daemon-reload` no impida intentar el `restart`.
+Los fallos esperados del gate y las divergencias terminan con `false`, por
+lo que recorren la misma salida de emergencia que un error inesperado.
+
+`/run/log/journal` requiere estado persistente entre las sesiones SSH:
+Preparación crea el marcador exclusivo
+`/run/doctorjk-gate4-created-runlog-journal.marker` **solo si también tuvo
+que crear el directorio**. La retirada intenta borrar el directorio
+únicamente cuando existe ese marcador y solo después de confirmar que el
+servicio reinició sin el drop-in; si el directorio ya existía antes, no se
+toca aunque esté vacío. Si un directorio creado por la prueba deja de
+estar vacío, se conserva junto al marcador y el rollback termina en error
+para investigación. Los manifests y los dos directorios de evidencia en
+`/var/tmp` tampoco se borran en ninguna ruta de error. Finalmente, los
+`diff` que solo imprimen una diferencia ya detectada llevan `|| true`:
+su salida 1 significa "archivos distintos", no un segundo error.
+
 Preparación:
 
 ```bash
 tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
-  # Manifest A: candidatos REALES de fix_disco.sh.
+  set -Eeuo pipefail
+  DROPIN_DIR=/run/systemd/system/doctorjk.service.d
+  DROPIN_FILE=\$DROPIN_DIR/90-doctorjk-gate4-log-isolation.conf
+  RUNLOG_MARKER=/run/doctorjk-gate4-created-runlog-journal.marker
+
+  # Preflight: nunca pisar un archivo que ya exista con este nombre --
+  # residuo de un intento anterior sin limpiar, o de otra fuente. Nada se
+  # mutó todavía, así que un exit 1 directo (sin pasar por el trap de
+  # abajo, que ni siquiera está registrado aún) es correcto acá.
+  if [[ -e \"\$DROPIN_FILE\" || -L \"\$DROPIN_FILE\" ]]; then
+    echo \"ABORTAR: \$DROPIN_FILE ya existe -- investigar antes de continuar, no pisarlo\" >&2
+    exit 1
+  fi
+  if [[ -e \"\$RUNLOG_MARKER\" || -L \"\$RUNLOG_MARKER\" ]]; then
+    echo \"ABORTAR: \$RUNLOG_MARKER ya existe -- investigar el intento anterior, no pisarlo\" >&2
+    exit 1
+  fi
+  if [[ -e /run/log/journal && ! -d /run/log/journal ]]; then
+    echo 'ABORTAR: /run/log/journal existe pero no es un directorio' >&2
+    exit 1
+  fi
+  evidence_paths=(
+    /var/tmp/doctorjk-gate4-varlog
+    /var/tmp/doctorjk-gate4-runlog-journal
+    /tmp/doctorjk-candidatos-antes.sha256
+    /tmp/doctorjk-candidatos-despues.sha256
+    /tmp/doctorjk-journal-archivado-antes.sha256
+    /tmp/doctorjk-journal-archivado-despues.sha256
+    /tmp/doctorjk-journal-rutas-antes.txt
+    /tmp/doctorjk-journal-rutas-despues.txt
+  )
+  for evidence_path in "\${evidence_paths[@]}"; do
+    if [[ -e "\$evidence_path" || -L "\$evidence_path" ]]; then
+      echo "ABORTAR: evidencia previa en \$evidence_path -- conservar e investigar, no sobrescribir" >&2
+      exit 1
+    fi
+  done
+
+  # Cada operación se protege por separado: el rollback siempre intenta
+  # reload, restart y limpieza del directorio creado aunque una falle.
+  cleanup_isolation() {
+    local cleanup_failed=0
+    local dropin_removed=0
+    local reload_ok=0
+    local restart_ok=0
+
+    if sudo rm -f \"\$DROPIN_FILE\" && [[ ! -e \"\$DROPIN_FILE\" ]]; then
+      dropin_removed=1
+    else
+      echo \"ROLLBACK CRITICO: no se pudo retirar \$DROPIN_FILE\" >&2
+      cleanup_failed=1
+    fi
+    sudo rmdir \"\$DROPIN_DIR\" 2>/dev/null || true
+
+    if sudo systemctl daemon-reload; then
+      reload_ok=1
+    else
+      echo 'ROLLBACK CRITICO: systemctl daemon-reload fallo' >&2
+      cleanup_failed=1
+    fi
+    if sudo systemctl restart doctorjk.service; then
+      restart_ok=1
+    else
+      echo 'ROLLBACK CRITICO: doctorjk.service no pudo reiniciarse' >&2
+      cleanup_failed=1
+    fi
+    if ! sudo systemctl is-active --quiet doctorjk.service; then
+      echo 'ROLLBACK CRITICO: doctorjk.service no quedo activo' >&2
+      cleanup_failed=1
+      restart_ok=0
+    fi
+
+    # El marcador prueba propiedad: sin él, este protocolo nunca elimina
+    # /run/log/journal, incluso si el directorio preexistente está vacío.
+    if [[ -e \"\$RUNLOG_MARKER\" ]]; then
+      if (( dropin_removed && reload_ok && restart_ok )); then
+        if [[ -d /run/log/journal ]] && ! sudo rmdir /run/log/journal; then
+          echo 'ROLLBACK: /run/log/journal ya no está vacío; se conserva con el marcador para investigar' >&2
+          cleanup_failed=1
+        elif ! sudo rm -f \"\$RUNLOG_MARKER\"; then
+          echo \"ROLLBACK: no se pudo borrar \$RUNLOG_MARKER\" >&2
+          cleanup_failed=1
+        fi
+      else
+        echo 'ROLLBACK: se conserva /run/log/journal hasta confirmar que el servicio salió del aislamiento' >&2
+      fi
+    fi
+
+    return \"\$cleanup_failed\"
+  }
+  rollback_on_error() {
+    local original_status=\"\$1\"
+    trap - ERR
+    set +e
+    echo 'ROLLBACK: Preparación abortada; restaurando el servicio sin borrar evidencia.' >&2
+    if cleanup_isolation; then
+      echo 'ROLLBACK completo: doctorjk.service activo y sin el drop-in.' >&2
+    else
+      echo 'ROLLBACK INCOMPLETO: conservar evidencia y detener la prueba.' >&2
+    fi
+    exit \"\$original_status\"
+  }
+  trap 'rollback_on_error \$?' ERR
+
+  # Si falta el destino, el marcador se crea primero: incluso un fallo de
+  # mkdir deja información suficiente para que el trap revierta sin
+  # confundir el directorio con uno preexistente del host.
+  if [[ ! -d /run/log/journal ]]; then
+    sudo install -o root -g root -m 0600 /dev/null \"\$RUNLOG_MARKER\"
+    sudo mkdir -p /run/log/journal
+  fi
+
+  # Manifest A: candidatos REALES de fix_disco.sh. /var/log siempre existe
+  # (precondición ya verificada en toda la Fase A/B), un solo punto de
+  # partida para find -- sin la ambigüedad de journal_dirs de abajo.
   sudo find /var/log -type f \( -name '*.log.*.gz' -o -name '*.log.[0-9]*' \) -mtime +3 -print0 \
-    | sort -z | xargs -0 -r sha256sum > /tmp/doctorjk-candidatos-antes.sha256
+    | sort -z | sudo xargs -0 -r sha256sum > /tmp/doctorjk-candidatos-antes.sha256
   wc -l /tmp/doctorjk-candidatos-antes.sha256
 
+  # Bajo 'set -o pipefail', find con un punto de partida que no existe
+  # devuelve no-cero aunque el otro sí exista -- normal (solo uno de
+  # persistente/volátil suele estar activo a la vez), pero abortaría el
+  # script si no se filtra antes. Se arma la lista de directorios que
+  # existen de verdad, nunca hardcodeando los dos.
+  journal_dirs=()
+  for d in /var/log/journal /run/log/journal; do
+    [[ -d \"\$d\" ]] && journal_dirs+=(\"\$d\")
+  done
+
   # Manifest B: journals ARCHIVADOS únicamente (nunca el activo -- ver nota arriba).
-  sudo find /var/log/journal /run/log/journal -type f \( -name '*@*.journal' -o -name '*.journal~' \) 2>/dev/null \
-    | sort | xargs -r sha256sum > /tmp/doctorjk-journal-archivado-antes.sha256
+  if (( \${#journal_dirs[@]} > 0 )); then
+    sudo find \"\${journal_dirs[@]}\" -type f \( -name '*@*.journal' -o -name '*.journal~' \) \
+      | sort | sudo xargs -r sha256sum > /tmp/doctorjk-journal-archivado-antes.sha256
+  else
+    : > /tmp/doctorjk-journal-archivado-antes.sha256
+  fi
   wc -l /tmp/doctorjk-journal-archivado-antes.sha256
 
   # Capa extra: rutas de TODO journal, activos incluidos -- solo para
   # detectar si alguno DESAPARECE, nunca para detectar cambio de tamaño.
-  sudo find /var/log/journal /run/log/journal -type f 2>/dev/null | sort \
-    > /tmp/doctorjk-journal-rutas-antes.txt
+  if (( \${#journal_dirs[@]} > 0 )); then
+    sudo find \"\${journal_dirs[@]}\" -type f | sort > /tmp/doctorjk-journal-rutas-antes.txt
+  else
+    : > /tmp/doctorjk-journal-rutas-antes.txt
+  fi
 
   sudo mkdir -p /var/tmp/doctorjk-gate4-varlog /var/tmp/doctorjk-gate4-runlog-journal
   # Decoy: un log activo, sin sufijo de rotación, que fix_disco.sh NUNCA
@@ -1107,14 +1293,16 @@ tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
   # del directorio aislado, no solo que el filler se borra.
   echo 'log activo, no debe borrarse' | sudo tee /var/tmp/doctorjk-gate4-varlog/app.log > /dev/null
 
-  sudo mkdir -p /run/systemd/system/doctorjk.service.d
-  cat <<'DROPIN' | sudo tee /run/systemd/system/doctorjk.service.d/99-gate44-aislar-logs.conf > /dev/null
+  sudo mkdir -p \"\$DROPIN_DIR\"
+  cat <<'DROPIN' | sudo tee \"\$DROPIN_FILE\" > /dev/null
 [Service]
 BindPaths=/var/tmp/doctorjk-gate4-varlog:/var/log
 BindPaths=/var/tmp/doctorjk-gate4-runlog-journal:/run/log/journal
 DROPIN
   sudo systemctl daemon-reload
   sudo systemctl restart doctorjk.service
+
+  trap - ERR
 "
 ```
 
@@ -1125,53 +1313,206 @@ ejecutado por esta razón y se sigue con los otros 3 escenarios de la Fase
 C (servicio, puerto, memoria) y con la Fase D -- perder un escenario real
 es aceptable; borrar un log de producción no lo es.**
 
+**Machine-enforced, no criterio para que un humano lea (corrección de
+revisión, antes de correr nada):** el bloque acumula cada fallo en
+`gate_fail` y termina con `exit 1` si alguno se activó -- no depende de
+que alguien lea con cuidado un `ls` entre el resto del output.
+
 ```bash
 tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
+  set -Eeuo pipefail
+  gate_fail=0
+  DROPIN_DIR=/run/systemd/system/doctorjk.service.d
+  DROPIN_FILE=\$DROPIN_DIR/90-doctorjk-gate4-log-isolation.conf
+  RUNLOG_MARKER=/run/doctorjk-gate4-created-runlog-journal.marker
+
+  cleanup_isolation() {
+    local cleanup_failed=0
+    local dropin_removed=0
+    local reload_ok=0
+    local restart_ok=0
+
+    if sudo rm -f \"\$DROPIN_FILE\" && [[ ! -e \"\$DROPIN_FILE\" ]]; then
+      dropin_removed=1
+    else
+      echo \"ROLLBACK CRITICO: no se pudo retirar \$DROPIN_FILE\" >&2
+      cleanup_failed=1
+    fi
+    sudo rmdir \"\$DROPIN_DIR\" 2>/dev/null || true
+    if sudo systemctl daemon-reload; then
+      reload_ok=1
+    else
+      echo 'ROLLBACK CRITICO: systemctl daemon-reload fallo' >&2
+      cleanup_failed=1
+    fi
+    if sudo systemctl restart doctorjk.service; then
+      restart_ok=1
+    else
+      echo 'ROLLBACK CRITICO: doctorjk.service no pudo reiniciarse' >&2
+      cleanup_failed=1
+    fi
+    if ! sudo systemctl is-active --quiet doctorjk.service; then
+      echo 'ROLLBACK CRITICO: doctorjk.service no quedo activo' >&2
+      cleanup_failed=1
+      restart_ok=0
+    fi
+    if [[ -e \"\$RUNLOG_MARKER\" ]]; then
+      if (( dropin_removed && reload_ok && restart_ok )); then
+        if [[ -d /run/log/journal ]] && ! sudo rmdir /run/log/journal; then
+          echo 'ROLLBACK: /run/log/journal ya no está vacío; se conserva con el marcador para investigar' >&2
+          cleanup_failed=1
+        elif ! sudo rm -f \"\$RUNLOG_MARKER\"; then
+          echo \"ROLLBACK: no se pudo borrar \$RUNLOG_MARKER\" >&2
+          cleanup_failed=1
+        fi
+      else
+        echo 'ROLLBACK: se conserva /run/log/journal hasta confirmar que el servicio salió del aislamiento' >&2
+      fi
+    fi
+
+    return \"\$cleanup_failed\"
+  }
+  rollback_on_error() {
+    local original_status=\"\$1\"
+    trap - ERR
+    set +e
+    echo 'GATE FALLIDO o error inesperado: retirando el aislamiento sin borrar manifests ni directorios de evidencia.' >&2
+    if cleanup_isolation; then
+      echo 'ROLLBACK completo: doctorjk.service activo y sin el drop-in.' >&2
+    else
+      echo 'ROLLBACK INCOMPLETO: conservar evidencia y detener la prueba.' >&2
+    fi
+    echo 'NO autorizar fix_disco.sh real.' >&2
+    exit \"\$original_status\"
+  }
+  trap 'rollback_on_error \$?' ERR
+
   echo '--- sintaxis del drop-in ---'
-  sudo systemd-analyze verify doctorjk.service
+  if ! sudo systemd-analyze verify doctorjk.service; then
+    echo 'FALLO: systemd-analyze verify reporta error sobre doctorjk.service' >&2
+    gate_fail=1
+  fi
 
-  echo '--- que ve REALMENTE el namespace del servicio (autoridad final) ---'
-  pid=\$(systemctl show doctorjk.service -p MainPID --value)
-  sudo nsenter --mount=/proc/\$pid/ns/mnt -- ls -la /var/log
-  sudo nsenter --mount=/proc/\$pid/ns/mnt -- ls -la /run/log/journal 2>&1
+  # Precondición dura antes de cualquier nsenter (corrección de revisión,
+  # antes de correr nada): un MainPID vacío o '0' -- que systemctl show
+  # puede devolver si el servicio no llegó a arrancar bien -- resolvería
+  # /proc//ns/mnt o /proc/0/ns/mnt a una ruta inválida. nsenter fallaría,
+  # pero si esa falla quedara atrapada en un \$(...) sin chequear, la
+  # variable capturada quedaría VACÍA y el chequeo de 'sin nada inesperado'
+  # pasaría por accidente -- gate abierto en vez de cerrado. Se valida el
+  # PID explícitamente y ningún chequeo de namespace corre si no es válido.
+  if ! pid=\$(systemctl show doctorjk.service -p MainPID --value); then
+    echo 'FALLO: no se pudo obtener MainPID de doctorjk.service' >&2
+    false
+  fi
+  pid_ok=1
+  if ! [[ \"\$pid\" =~ ^[0-9]+\$ ]] || (( pid <= 1 )); then
+    echo \"FALLO: MainPID de doctorjk.service invalido o vacio (\$pid)\" >&2
+    gate_fail=1
+    pid_ok=0
+  elif [[ ! -e \"/proc/\$pid/ns/mnt\" ]]; then
+    echo \"FALLO: /proc/\$pid/ns/mnt no existe para PID \$pid\" >&2
+    gate_fail=1
+    pid_ok=0
+  fi
 
-  echo '--- prueba real de escritura+borrado (confirma que BindPaths + el ReadWritePaths=/var/log ya existente permiten la postcondición, no solo la visibilidad) ---'
-  sudo nsenter --mount=/proc/\$pid/ns/mnt -- sh -c 'echo centinela > /var/log/doctorjk-gate4-centinela.txt'
-  echo '  debe aparecer en el directorio de prueba del host:'
-  ls /var/tmp/doctorjk-gate4-varlog/doctorjk-gate4-centinela.txt
-  echo '  NO debe aparecer jamás en /var/log real del host:'
-  ls /var/log/doctorjk-gate4-centinela.txt 2>&1
-  sudo nsenter --mount=/proc/\$pid/ns/mnt -- rm -f /var/log/doctorjk-gate4-centinela.txt
-  echo '  tras borrar desde el namespace, debe desaparecer también del directorio de prueba:'
-  ls /var/tmp/doctorjk-gate4-varlog/doctorjk-gate4-centinela.txt 2>&1
+  if (( pid_ok )); then
+    echo '--- que ve REALMENTE el namespace del servicio (autoridad final, machine-enforced) ---'
+    # Sin proteger con '|| true' a propósito: si nsenter/find fallan acá
+    # (namespace desapareció entre el chequeo de arriba y este comando,
+    # por ejemplo), es un error real, no un resultado esperado -- debe
+    # disparar el trap ERR y hacer rollback, no quedar registrado como un
+    # gate_fail más mientras el script sigue corriendo con datos a medio
+    # capturar. Lo mismo aplica más abajo para la escritura y el borrado
+    # del centinela vía nsenter.
+    if ! inesperados=\$(sudo nsenter --mount=/proc/\$pid/ns/mnt -- find /var/log -mindepth 1 ! -name app.log); then
+      echo 'FALLO: no se pudo inspeccionar /var/log dentro del namespace' >&2
+      false
+    fi
+    if [[ -n \"\$inesperados\" ]]; then
+      echo 'FALLO: /var/log dentro del namespace tiene algo mas que el decoy:' >&2
+      echo \"\$inesperados\" >&2
+      gate_fail=1
+    fi
 
-  echo '--- df / sigue midiendo la raiz real (no debe moverse por el bind) ---'
+    # Dos chequeos, no uno: que falte el machine-id real Y que el
+    # directorio esté completamente vacío -- el segundo es estrictamente
+    # más fuerte (cubre cualquier otro contenido inesperado, no solo el
+    # directorio de machine-id), pero se conservan ambos por claridad del
+    # mensaje de error.
+    if ! machine_id=\$(cat /etc/machine-id); then
+      echo 'FALLO: no se pudo leer /etc/machine-id' >&2
+      false
+    fi
+    if sudo nsenter --mount=/proc/\$pid/ns/mnt -- test -e \"/run/log/journal/\$machine_id\"; then
+      echo \"FALLO: el journal real del host (machine-id \$machine_id) es visible dentro del namespace aislado\" >&2
+      gate_fail=1
+    fi
+    if ! runlog_contenido=\$(sudo nsenter --mount=/proc/\$pid/ns/mnt -- find /run/log/journal -mindepth 1 2>&1); then
+      echo \"FALLO: no se pudo inspeccionar /run/log/journal dentro del namespace: \$runlog_contenido\" >&2
+      false
+    fi
+    if [[ -n \"\$runlog_contenido\" ]]; then
+      echo 'FALLO: /run/log/journal dentro del namespace NO esta completamente vacio:' >&2
+      echo \"\$runlog_contenido\" >&2
+      gate_fail=1
+    fi
+
+    echo '--- prueba real de escritura+borrado del centinela (machine-enforced, no ls) ---'
+    CENTINELA=doctorjk-gate4-centinela.txt
+    sudo nsenter --mount=/proc/\$pid/ns/mnt -- sh -c \"echo centinela > /var/log/\$CENTINELA\"
+    if ! sudo test -f \"/var/tmp/doctorjk-gate4-varlog/\$CENTINELA\"; then
+      echo 'FALLO: el centinela no aparecio en el directorio de prueba del host' >&2
+      gate_fail=1
+    fi
+    if sudo test -e \"/var/log/\$CENTINELA\"; then
+      echo 'FALLO CRITICO: el centinela aparecio en /var/log REAL del host' >&2
+      gate_fail=1
+    fi
+    sudo nsenter --mount=/proc/\$pid/ns/mnt -- rm -f \"/var/log/\$CENTINELA\"
+    if sudo test -e \"/var/tmp/doctorjk-gate4-varlog/\$CENTINELA\"; then
+      echo 'FALLO: el centinela no se borro del directorio de prueba tras el rm en el namespace' >&2
+      gate_fail=1
+    fi
+    if sudo test -e \"/var/log/\$CENTINELA\"; then
+      echo 'FALLO CRITICO: el centinela quedo (o volvio a aparecer) en /var/log REAL del host' >&2
+      gate_fail=1
+    fi
+  else
+    echo 'SALTEADO: chequeos de namespace/centinela -- PID invalido, ver arriba' >&2
+  fi
+
+  echo '--- df / (informativo -- el bind nunca toca /, no gatea) ---'
   df -h /
+
+  if (( gate_fail )); then
+    echo 'GATE FALLIDO: uno o mas chequeos no confirmaron aislamiento total.' >&2
+    false
+  fi
+
+  trap - ERR
+  echo 'GATE APROBADO: aislamiento confirmado por escritura/borrado real, no solo lectura'
 "
 ```
 
-Criterio de aprobación, los cuatro a la vez:
-
-1. `systemd-analyze verify` no reporta error sobre el drop-in.
-2. `ls /var/log` desde el namespace muestra **solo** `app.log` (el decoy)
-   -- ningún `nginx/`, `postgresql/`, `auth.log`, `kern.log`, etc. real.
-   Lo mismo para `/run/log/journal` (vacío, o solo lo que el propio
-   journald del namespace haya podido crear ahí -- nunca los directorios
-   de machine-id reales del host).
-3. **El centinela** aparece únicamente en
-   `/var/tmp/doctorjk-gate4-varlog/` (nunca en `/var/log` real) y, tras
-   borrarlo desde el namespace, desaparece también del directorio de
-   prueba -- confirma escritura Y borrado dentro del bind, no solo
-   lectura, que es justo lo que `fix_disco.sh` necesita hacer de verdad
-   con el filler.
-4. `df -h /` coincide con la línea base de §9.1 -- confirma que el bind no
-   movió la medición de la raíz.
-
-Si el punto 2 muestra cualquier archivo que no sea el decoy, si el punto 3
-falla en cualquiera de sus dos partes, o si `/run/log/journal` no existe
-como destino de bind válido y systemd lo reporta como error de montaje:
-**parar, no autorizar la ejecución real de `fix_disco.sh`, no inventar un
-mecanismo alternativo en el momento.**
+Los chequeos que este bloque hace cumplir (`systemd-analyze verify`
+limpio; `MainPID` numérico y con namespace real antes de intentar
+`nsenter`; `/var/log` del namespace sin nada más que el decoy; el
+machine-id real del host ausente de `/run/log/journal` Y ese directorio
+completamente vacío dentro del namespace; el centinela aparece solo en el
+directorio de prueba y desaparece de ahí tras borrarlo, nunca tocando el
+`/var/log` real) ya abortan el bloque con `exit 1` si cualquiera falla --
+**la salida no-cero de este comando es en sí misma la señal de "no
+autorizar `fix_disco.sh` real, documentar el escenario (b) como saltado,
+seguir con (c)"**, sin necesidad de interpretar el texto. Si el gate
+falla, el propio bloque ya retira el drop-in y reinicia
+`doctorjk.service` antes de salir -- no hace falta un paso de rollback
+aparte, y `doctorjk.service` nunca queda aislado indefinidamente por un
+gate que no llegó a aprobarse. Los manifests y directorios de prueba se
+conservan hasta que el respaldo de Fase E confirme integridad. Solo se
+puede seguir con (c) si el bloque imprimió `ROLLBACK completo` y una
+comprobación inmediata confirma `doctorjk.service` activo; ante
+`ROLLBACK INCOMPLETO`, se conserva todo y se detiene la prueba.
 
 El filler real de la Fase C (b) se crea dentro de
 `/var/tmp/doctorjk-gate4-varlog/`, nunca directo en `/var/log` -- el
@@ -1181,38 +1522,137 @@ archivo físico vive en `/var/tmp`, en el mismo filesystem raíz que mide
 cruzar el umbral.
 
 **Retiro del aislamiento -- inmediatamente después del cleanup del
-escenario (b), ANTES de (c), incluida la verificación de integridad final
-(no esperar a la Fase E: fail fast, igual que cualquier otro chequeo de
-salud de este protocolo):**
+escenario (b), ANTES de (c). Corrección de revisión, antes de correr
+nada: la versión anterior de este bloque solo imprimía la divergencia
+(`|| echo`) y seguía de largo, borrando los manifests y el directorio de
+prueba de todas formas -- ni fail-fast ni evidencia conservada. Ahora la
+integridad se verifica PRIMERO, contra el `/var/log` real (esta sesión de
+`ssh` nunca estuvo dentro del namespace de `doctorjk.service`, así que ve
+el host real sin importar si el `BindPaths` sigue montado o no) -- retirar
+el aislamiento es lo último que pasa, y solo si todo dio limpio:**
 
 ```bash
 tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
-  sudo rm -rf /run/systemd/system/doctorjk.service.d
-  sudo systemctl daemon-reload
-  sudo systemctl restart doctorjk.service
-  sudo rm -rf /var/tmp/doctorjk-gate4-varlog /var/tmp/doctorjk-gate4-runlog-journal
+  set -Eeuo pipefail
+  divergencia=0
+  DROPIN_DIR=/run/systemd/system/doctorjk.service.d
+  DROPIN_FILE=\$DROPIN_DIR/90-doctorjk-gate4-log-isolation.conf
+  RUNLOG_MARKER=/run/doctorjk-gate4-created-runlog-journal.marker
+
+  # Esta función se puede reintentar tras un fallo parcial: no marca el
+  # rollback como completo antes de ejecutar sus postcondiciones.
+  cleanup_isolation() {
+    local cleanup_failed=0
+    local dropin_removed=0
+    local reload_ok=0
+    local restart_ok=0
+
+    if sudo rm -f \"\$DROPIN_FILE\" && [[ ! -e \"\$DROPIN_FILE\" ]]; then
+      dropin_removed=1
+    else
+      echo \"ROLLBACK CRITICO: no se pudo retirar \$DROPIN_FILE\" >&2
+      cleanup_failed=1
+    fi
+    sudo rmdir \"\$DROPIN_DIR\" 2>/dev/null || true
+    if sudo systemctl daemon-reload; then
+      reload_ok=1
+    else
+      echo 'ROLLBACK CRITICO: systemctl daemon-reload fallo' >&2
+      cleanup_failed=1
+    fi
+    if sudo systemctl restart doctorjk.service; then
+      restart_ok=1
+    else
+      echo 'ROLLBACK CRITICO: doctorjk.service no pudo reiniciarse' >&2
+      cleanup_failed=1
+    fi
+    if ! sudo systemctl is-active --quiet doctorjk.service; then
+      echo 'ROLLBACK CRITICO: doctorjk.service no quedo activo' >&2
+      cleanup_failed=1
+      restart_ok=0
+    fi
+    if [[ -e \"\$RUNLOG_MARKER\" ]]; then
+      if (( dropin_removed && reload_ok && restart_ok )); then
+        if [[ -d /run/log/journal ]] && ! sudo rmdir /run/log/journal; then
+          echo 'ROLLBACK: /run/log/journal ya no está vacío; se conserva con el marcador para investigar' >&2
+          cleanup_failed=1
+        elif ! sudo rm -f \"\$RUNLOG_MARKER\"; then
+          echo \"ROLLBACK: no se pudo borrar \$RUNLOG_MARKER\" >&2
+          cleanup_failed=1
+        fi
+      else
+        echo 'ROLLBACK: se conserva /run/log/journal hasta confirmar que el servicio salió del aislamiento' >&2
+      fi
+    fi
+
+    return \"\$cleanup_failed\"
+  }
+  rollback_on_error() {
+    local original_status=\"\$1\"
+    trap - ERR
+    set +e
+    echo 'Retirando el aislamiento; manifests y directorios de evidencia se conservan.' >&2
+    if cleanup_isolation; then
+      echo 'ROLLBACK completo: doctorjk.service activo y sin el drop-in.' >&2
+    else
+      echo 'ROLLBACK INCOMPLETO: conservar evidencia y detener la prueba.' >&2
+    fi
+    exit \"\$original_status\"
+  }
+  trap 'rollback_on_error \$?' ERR
 
   sudo find /var/log -type f \( -name '*.log.*.gz' -o -name '*.log.[0-9]*' \) -mtime +3 -print0 \
-    | sort -z | xargs -0 -r sha256sum > /tmp/doctorjk-candidatos-despues.sha256
-  diff /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 \
-    && echo 'CANDIDATOS REALES IDÉNTICOS: nada se tocó' \
-    || echo 'DIVERGENCIA EN CANDIDATOS REALES: PARAR -- no seguir con (c)'
-
-  sudo find /var/log/journal /run/log/journal -type f \( -name '*@*.journal' -o -name '*.journal~' \) 2>/dev/null \
-    | sort | xargs -r sha256sum > /tmp/doctorjk-journal-archivado-despues.sha256
-  diff /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 \
-    && echo 'JOURNAL ARCHIVADO IDÉNTICO: nada se tocó' \
-    || echo 'DIVERGENCIA EN JOURNAL ARCHIVADO: PARAR -- no seguir con (c)'
-
-  sudo find /var/log/journal /run/log/journal -type f 2>/dev/null | sort \
-    > /tmp/doctorjk-journal-rutas-despues.txt
-  desaparecidos=\$(comm -23 /tmp/doctorjk-journal-rutas-antes.txt /tmp/doctorjk-journal-rutas-despues.txt)
-  if [[ -n \"\$desaparecidos\" ]]; then
-    echo 'ARCHIVOS DE JOURNAL DESAPARECIDOS (capa extra, activos incluidos): PARAR'
-    echo \"\$desaparecidos\"
-  else
-    echo 'sin journals desaparecidos (activos incluidos)'
+    | sort -z | sudo xargs -0 -r sha256sum > /tmp/doctorjk-candidatos-despues.sha256
+  if ! diff -q /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 > /dev/null; then
+    echo 'DIVERGENCIA EN CANDIDATOS REALES:' >&2
+    diff /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 >&2 || true
+    divergencia=1
   fi
+
+  journal_dirs=()
+  for d in /var/log/journal /run/log/journal; do
+    [[ -d \"\$d\" ]] && journal_dirs+=(\"\$d\")
+  done
+
+  if (( \${#journal_dirs[@]} > 0 )); then
+    sudo find \"\${journal_dirs[@]}\" -type f \( -name '*@*.journal' -o -name '*.journal~' \) \
+      | sort | sudo xargs -r sha256sum > /tmp/doctorjk-journal-archivado-despues.sha256
+  else
+    : > /tmp/doctorjk-journal-archivado-despues.sha256
+  fi
+  if ! diff -q /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 > /dev/null; then
+    echo 'DIVERGENCIA EN JOURNAL ARCHIVADO:' >&2
+    diff /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 >&2 || true
+    divergencia=1
+  fi
+
+  if (( \${#journal_dirs[@]} > 0 )); then
+    sudo find \"\${journal_dirs[@]}\" -type f | sort > /tmp/doctorjk-journal-rutas-despues.txt
+  else
+    : > /tmp/doctorjk-journal-rutas-despues.txt
+  fi
+  if ! desaparecidos=\$(comm -23 /tmp/doctorjk-journal-rutas-antes.txt /tmp/doctorjk-journal-rutas-despues.txt); then
+    echo 'FALLO: no se pudieron comparar las rutas de journal' >&2
+    false
+  fi
+  if [[ -n \"\$desaparecidos\" ]]; then
+    echo 'ARCHIVOS DE JOURNAL DESAPARECIDOS (capa extra, activos incluidos):' >&2
+    echo \"\$desaparecidos\" >&2
+    divergencia=1
+  fi
+
+  if (( divergencia )); then
+    echo 'DIVERGENCIA REAL DETECTADA -- ABORTANDO. Evidencia conservada, NO se borra:' >&2
+    echo '  manifests: /tmp/doctorjk-candidatos-{antes,despues}.sha256, /tmp/doctorjk-journal-archivado-{antes,despues}.sha256, /tmp/doctorjk-journal-rutas-{antes,despues}.txt' >&2
+    echo '  directorio de prueba sin tocar: /var/tmp/doctorjk-gate4-varlog, /var/tmp/doctorjk-gate4-runlog-journal' >&2
+    echo 'NO seguir con (c). Investigar antes de cualquier otra acción.' >&2
+    false
+  fi
+
+  echo 'INTEGRIDAD CONFIRMADA: nada real se tocó -- retirando el aislamiento'
+  cleanup_isolation
+  trap - ERR
+  sudo rm -rf /var/tmp/doctorjk-gate4-varlog /var/tmp/doctorjk-gate4-runlog-journal
 
   sudo rm -f /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 \
     /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 \
@@ -1220,16 +1660,27 @@ tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
 "
 ```
 
-Un `diff` con salida en cualquiera de los dos manifests sha256, o
-cualquier ruta reportada como desaparecida en el listado de journals, es
-una divergencia real -- pararse ahí y no seguir con (c) hasta entenderla,
-igual que cualquier otro chequeo de salud de este protocolo.
+`sudo rmdir` -- nunca `rm -rf` -- sobre `doctorjk.service.d/`: borra el
+directorio SOLO si quedó vacío (nuestro era el único archivo ahí); si
+hubiera un drop-in ajeno, `rmdir` falla silenciosamente (`2>/dev/null ||
+true`) y el directorio con ese otro archivo queda intacto -- nunca se
+destruye lo que no es nuestro. Esto corre en AMBAS ramas (divergencia y
+limpio) -- lo único que cambia entre ellas es si además se borran el
+directorio de prueba (`/var/tmp/doctorjk-gate4-varlog`/
+`-runlog-journal`) y los manifests, que solo pasa cuando todo dio limpio.
 
-Verificar antes de seguir con (c): `sudo ls /var/log | head` muestra los
-directorios reales del host (`nginx`, `postgresql`, etc.), no el decoy --
-confirma que la vista real volvió, y los tres chequeos de arriba dieron
-limpio. Si el escenario (b) se saltó por no haber aprobado el gate, este
-bloque no hace falta (nada quedó montado, ni hay manifests que comparar).
+Una salida no-cero de este bloque **es** la señal de "no seguir con (c)":
+`doctorjk.service` ya quedó restaurado (rollback seguro, ve el `/var/log`
+real de nuevo) pero los manifests y el directorio de prueba siguen en
+disco para investigar -- desmontar el `BindPaths` no destruye esa
+evidencia, vive fuera de él. Con salida cero, `sudo ls /var/log | head`
+debe mostrar los directorios reales del host (`nginx`, `postgresql`,
+etc.), no el decoy -- confirma que la vista real volvió. Si el escenario
+(b) se saltó por no haber aprobado el gate anterior, este bloque igual
+corre y da limpio (nada se creó ni se borró de verdad, y el gate anterior
+ya había retirado el aislamiento él mismo -- ver su propia nota de
+rollback), y el `rm -f`/`rmdir` de acá son no-ops seguros sobre un
+archivo/directorio que ya no existe.
 
 #### 9.2.4 Fase C — 4 escenarios reales, secuenciales (`dry_run=false`, `auto_fix=true`)
 
@@ -1285,9 +1736,12 @@ necesario -- ver la nota "Cuándo aplica esto" al inicio de esa sección):**
 1. Manifest antes + montar el `BindPaths` (bloque "Preparación" de
    §9.2.3bis).
 2. Verificación obligatoria (bloque "Verificación OBLIGATORIA" de
-   §9.2.3bis) -- **gate: si no confirma aislamiento total, se salta este
-   escenario por completo, se documenta el motivo, y se sigue directo con
-   (c) sin haber montado nada que retirar.**
+   §9.2.3bis) -- **gate: si no confirma aislamiento total, el propio
+   bloque retira el drop-in y reinicia `doctorjk.service` (rollback
+   seguro, ver ese bloque) antes de salir con `exit 1`. Se salta este
+   escenario por completo y se documenta el motivo. Solo se sigue directo
+   con (c) si aparece `ROLLBACK completo` y el servicio se confirma activo;
+   si aparece `ROLLBACK INCOMPLETO`, se detiene toda la prueba.**
 3. Con el gate aprobado: recalcular el filler (mismo bloque de §9.2.1, el
    disco ya pudo variar) y crearlo **dentro de
    `/var/tmp/doctorjk-gate4-varlog/`** (nunca directo en `/var/log`), con
@@ -1305,8 +1759,13 @@ necesario -- ver la nota "Cuándo aplica esto" al inicio de esa sección):**
 6. Cleanup del filler: confirmar que no queda ningún `doctorjk-test.log*`
    residual dentro del directorio aislado (ya lo borró el propio script).
 7. **Retiro del aislamiento** (bloque "Retiro del aislamiento" de
-   §9.2.3bis) -- obligatorio antes de pasar a (c), con o sin gate
-   aprobado en el paso 2.
+   §9.2.3bis) -- corre siempre antes de pasar a (c), con o sin gate
+   aprobado en el paso 2 (si el gate ya falló y se autolimpió, este paso
+   da limpio de inmediato: nada que retirar, `rm -f`/`rmdir` son no-ops
+   sobre lo que ya no existe). **Si detecta una divergencia real, hace su
+   propio rollback seguro (retira el drop-in, reinicia `doctorjk.service`)
+   pero conserva manifests y directorio de prueba como evidencia, y
+   termina en `exit 1` -- no seguir con (c) en ese caso.**
 
 Salud de este sub-paso: `df` vuelve a ~3% (mide la raíz real, el bind no
 lo afecta) Y, tras el paso 7, `/var/log` real vuelve a ser visible desde
@@ -1415,39 +1874,151 @@ prueba -- si se detuvieran antes, con la config temporal todavía activa y
 los intervalos rápidos de la Fase A, el propio monitor podría reaccionar a
 mitad de este bloque. **Hallazgo del tercer intento:** el drop-in de
 aislamiento de `/var/log` (§9.2.3bis) ya debería estar retirado desde el
-cierre del escenario (b) de la Fase C -- el `rm -rf` de ese directorio acá
-es un respaldo idempotente (no falla si ya no existe), no el punto
-principal de remoción. Si por algún aborto llegó hasta acá todavía
-montado, este mismo bloque lo retira junto con la config: un solo
-`daemon-reload` + `restart` alcanza para que `doctorjk.service` vuelva a
-la config original Y a ver el `/var/log` real a la vez.
+cierre del escenario (b) de la Fase C -- este bloque es un respaldo
+idempotente, no el punto principal de remoción. Si por algún aborto llegó
+hasta acá todavía montado, este mismo bloque lo retira junto con la
+config: un solo `daemon-reload` + `restart` alcanza para que
+`doctorjk.service` vuelva a la config original Y a ver el `/var/log` real
+a la vez. **Nunca `rm -rf` sobre el directorio `doctorjk.service.d/`**
+(corrección de revisión, misma razón que en §9.2.3bis): podría borrar
+drop-ins ajenos sin relación con Gate 4.4. Se borra solo nuestro archivo
+exclusivo y se hace `rmdir` -- que solo tiene efecto si quedó vacío. El
+directorio `/run/log/journal` se trata de forma distinta: solo se intenta
+retirarlo si existe el marcador que prueba que este intento lo creó. Un
+directorio preexistente no se toca aunque esté vacío.
 
 ```bash
 tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
-  sudo cp /etc/doctorjk/config.toml.bak-gate44 /etc/doctorjk/config.toml
-  sudo rm -rf /run/systemd/system/doctorjk.service.d
-  sudo systemctl daemon-reload
-  sudo systemctl restart doctorjk.service
-  sudo systemctl stop doctorjk-test-llmstub doctorjk-test-owner \
-    doctorjk-test-svc doctorjk-test-memhog 2>/dev/null || true
-  sudo systemctl reset-failed doctorjk-test-svc 2>/dev/null || true
-  sudo rm -f /run/systemd/system/doctorjk-test-owner.service \
-    /run/systemd/system/doctorjk-test-svc.service
-  sudo systemctl daemon-reload
-  sudo rm -f /run/doctorjk-test-memhog.marker \
-    /var/log/doctorjk-test.log.1.gz /tmp/doctorjk-llmstub.py \
-    /tmp/doctorjk-memhog.py /tmp/doctorjk-filler-kb
-  sudo rm -rf /var/tmp/doctorjk-gate4-varlog /var/tmp/doctorjk-gate4-runlog-journal
+  set -Eeuo pipefail
+  DROPIN_DIR=/run/systemd/system/doctorjk.service.d
+  DROPIN_FILE=\$DROPIN_DIR/90-doctorjk-gate4-log-isolation.conf
+  RUNLOG_MARKER=/run/doctorjk-gate4-created-runlog-journal.marker
+
+  # La restauración completa acumula errores y continúa: ningún fallo
+  # intermedio puede impedir que se intenten los pasos de estado seguro.
+  restore_safe_state() {
+    local cleanup_failed=0
+    local config_restored=0
+    local dropin_removed=0
+    local reload_ok=0
+    local service_safe=0
+
+    if sudo cp /etc/doctorjk/config.toml.bak-gate44 /etc/doctorjk/config.toml; then
+      config_restored=1
+    else
+      echo 'CIERRE CRITICO: no se pudo restaurar config.toml' >&2
+      cleanup_failed=1
+    fi
+    if sudo rm -f \"\$DROPIN_FILE\" && [[ ! -e \"\$DROPIN_FILE\" ]]; then
+      dropin_removed=1
+    else
+      echo \"CIERRE CRITICO: no se pudo retirar \$DROPIN_FILE\" >&2
+      cleanup_failed=1
+    fi
+    sudo rmdir \"\$DROPIN_DIR\" 2>/dev/null || true
+    if sudo systemctl daemon-reload; then
+      reload_ok=1
+    else
+      echo 'CIERRE CRITICO: systemctl daemon-reload fallo' >&2
+      cleanup_failed=1
+    fi
+
+    if (( config_restored )); then
+      if sudo systemctl restart doctorjk.service && sudo systemctl is-active --quiet doctorjk.service; then
+        service_safe=1
+      else
+        echo 'CIERRE CRITICO: doctorjk.service no quedo activo con la config restaurada' >&2
+        cleanup_failed=1
+      fi
+    else
+      # Con la config temporal todavía activa, detener es más seguro que
+      # reiniciar el agente sobre los logs reales sin el aislamiento.
+      sudo systemctl stop doctorjk.service 2>/dev/null || true
+      if sudo systemctl is-active --quiet doctorjk.service; then
+        echo 'CIERRE CRITICO: doctorjk.service sigue activo con config temporal' >&2
+        cleanup_failed=1
+      else
+        service_safe=1
+      fi
+    fi
+
+    if [[ -e \"\$RUNLOG_MARKER\" ]]; then
+      if (( dropin_removed && reload_ok && service_safe )); then
+        if [[ -d /run/log/journal ]] && ! sudo rmdir /run/log/journal; then
+          echo 'CIERRE: /run/log/journal ya no está vacío; se conserva con el marcador para investigar' >&2
+          cleanup_failed=1
+        elif ! sudo rm -f \"\$RUNLOG_MARKER\"; then
+          echo \"CIERRE: no se pudo borrar \$RUNLOG_MARKER\" >&2
+          cleanup_failed=1
+        fi
+      else
+        echo 'CIERRE: se conserva /run/log/journal hasta confirmar el estado seguro del servicio' >&2
+      fi
+    fi
+
+    for unit in doctorjk-test-llmstub doctorjk-test-owner doctorjk-test-svc \
+      doctorjk-test-memhog doctorjk-test-occupier; do
+      sudo systemctl stop \"\$unit\" 2>/dev/null || true
+      if sudo systemctl is-active --quiet \"\$unit\"; then
+        echo \"CIERRE CRITICO: \$unit sigue activa\" >&2
+        cleanup_failed=1
+      fi
+    done
+    sudo systemctl reset-failed doctorjk-test-svc 2>/dev/null || true
+    if ! sudo rm -f /run/systemd/system/doctorjk-test-owner.service \
+      /run/systemd/system/doctorjk-test-svc.service; then
+      echo 'CIERRE: no se pudieron retirar todos los unit files de prueba' >&2
+      cleanup_failed=1
+    fi
+    if ! sudo systemctl daemon-reload; then
+      echo 'CIERRE: daemon-reload final fallo' >&2
+      cleanup_failed=1
+    fi
+    if ! sudo rm -f /run/doctorjk-test-memhog.marker \
+      /var/log/doctorjk-test.log.1.gz /tmp/doctorjk-llmstub.py \
+      /tmp/doctorjk-memhog.py /tmp/doctorjk-filler-kb; then
+      echo 'CIERRE: no se pudieron retirar todos los artefactos temporales' >&2
+      cleanup_failed=1
+    fi
+
+    return \"\$cleanup_failed\"
+  }
+  rollback_on_error() {
+    local original_status=\"\$1\"
+    trap - ERR
+    set +e
+    echo 'CIERRE: fallo inesperado; reintentando toda la restauración idempotente.' >&2
+    restore_safe_state
+    if (( \$? != 0 )); then
+      echo 'CIERRE INCOMPLETO: conservar evidencia y detener la prueba.' >&2
+    fi
+    exit \"\$original_status\"
+  }
+  trap 'rollback_on_error \$?' ERR
+
+  restore_safe_state
+  trap - ERR
   systemctl list-units --all 'doctorjk-test-*' --no-pager
   systemctl list-unit-files --all 'doctorjk-test-*' --no-pager
 "
 ```
 
-(`doctorjk-test-occupier` no aparece en este `stop`: ya fue recolectada
-sola por su propio `--collect` en la Fase C. `doctorjk-test-owner` y
+**Corrección de revisión, antes de correr nada:** este bloque
+deliberadamente NO borra `/var/tmp/doctorjk-gate4-varlog`/
+`-runlog-journal` -- eso ahora es responsabilidad exclusiva del siguiente
+bloque (el fallback de integridad), y solo en su rama limpia. Borrarlos
+acá, antes de verificar, habría destruido la única evidencia disponible
+si el escenario (b) se abortó sin llegar a su propio "Retiro del
+aislamiento" (mismo error que el `|| echo` de versiones anteriores: forma
+distinta, mismo problema de fondo -- limpiar antes de confirmar que no
+hace falta investigar nada).
+
+El cierre también intenta detener `doctorjk-test-occupier`: normalmente
+ya fue recolectada sola por `--collect`, pero incluirla vuelve idempotente
+el fallback si el protocolo se interrumpió antes. `doctorjk-test-owner` y
 `doctorjk-test-svc` sí necesitan el `rm` explícito de su unit file --
 hallazgo del tercer intento: al ser unidades reales, no transitorias, no
-desaparecen solas con un `stop`, hay que borrar el archivo y recargar.)
+desaparecen solas con un `stop`, hay que borrar el archivo y recargar.
 
 **Verificación de integridad de `/var/log` real -- respaldo, no el chequeo
 principal:** el escenario (b) de la Fase C (§9.2.3bis, bloque "Retiro del
@@ -1455,34 +2026,96 @@ aislamiento") ya corre este mismo diff inmediatamente después de retirar
 el `BindPaths`, antes de seguir con (c) -- fail fast, no esperar a la
 Fase E para descubrir una divergencia. Este bloque es solo una red por si
 el protocolo se abortó a mitad del escenario (b), antes de llegar a ese
-paso, dejando el manifest "antes" sin comparar:
+paso, dejando el manifest "antes" sin comparar -- **y es quien decide si
+`/var/tmp/doctorjk-gate4-varlog`/`-runlog-journal` se borran o se
+conservan, nunca el bloque anterior:**
 
 ```bash
 tailscale ssh beetle@beetle-vps.tail1e5d4e.ts.net "
+  set -Eeuo pipefail
   if [[ -f /tmp/doctorjk-candidatos-antes.sha256 ]]; then
+    divergencia=0
+
+    # Trap informativo, no de rollback: este bloque no monta ni desmonta
+    # nada (eso ya lo hizo -- o falló en hacerlo -- el escenario (b)), así
+    # que no hay estado de systemd que deshacer acá. Lo único que importa
+    # es no borrar manifests ni el directorio de prueba salvo en la rama
+    # verificada como limpia, y eso ya está garantizado por dónde vive el
+    # 'rm' de limpieza (al final, después de desactivar este trap) -- el
+    # trap solo deja un mensaje claro en vez de un 'diff: exit 1' crudo si
+    # algo falla a mitad de camino (mismo bug que en §9.2.3bis: el segundo
+    # diff, el que solo imprime, también lleva '|| true' acá abajo).
+    trap 'echo \"Fase E: abortando -- evidencia (manifests + directorio de prueba) preservada, no se toca.\" >&2' ERR
+
     sudo find /var/log -type f \( -name '*.log.*.gz' -o -name '*.log.[0-9]*' \) -mtime +3 -print0 \
-      | sort -z | xargs -0 -r sha256sum > /tmp/doctorjk-candidatos-despues.sha256
-    diff /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 \
-      && echo 'CANDIDATOS REALES IDÉNTICOS' || echo 'DIVERGENCIA EN CANDIDATOS: revisar antes de continuar'
-    sudo find /var/log/journal /run/log/journal -type f \( -name '*@*.journal' -o -name '*.journal~' \) 2>/dev/null \
-      | sort | xargs -r sha256sum > /tmp/doctorjk-journal-archivado-despues.sha256
-    diff /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 \
-      && echo 'JOURNAL ARCHIVADO IDÉNTICO' || echo 'DIVERGENCIA EN JOURNAL: revisar antes de continuar'
-    sudo find /var/log/journal /run/log/journal -type f 2>/dev/null | sort \
-      > /tmp/doctorjk-journal-rutas-despues.txt
-    comm -23 /tmp/doctorjk-journal-rutas-antes.txt /tmp/doctorjk-journal-rutas-despues.txt
+      | sort -z | sudo xargs -0 -r sha256sum > /tmp/doctorjk-candidatos-despues.sha256
+    if ! diff -q /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 > /dev/null; then
+      echo 'DIVERGENCIA EN CANDIDATOS REALES:' >&2
+      diff /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 >&2 || true
+      divergencia=1
+    fi
+
+    journal_dirs=()
+    for d in /var/log/journal /run/log/journal; do
+      [[ -d \"\$d\" ]] && journal_dirs+=(\"\$d\")
+    done
+
+    if (( \${#journal_dirs[@]} > 0 )); then
+      sudo find \"\${journal_dirs[@]}\" -type f \( -name '*@*.journal' -o -name '*.journal~' \) \
+        | sort | sudo xargs -r sha256sum > /tmp/doctorjk-journal-archivado-despues.sha256
+    else
+      : > /tmp/doctorjk-journal-archivado-despues.sha256
+    fi
+    if ! diff -q /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 > /dev/null; then
+      echo 'DIVERGENCIA EN JOURNAL ARCHIVADO:' >&2
+      diff /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 >&2 || true
+      divergencia=1
+    fi
+
+    if (( \${#journal_dirs[@]} > 0 )); then
+      sudo find \"\${journal_dirs[@]}\" -type f | sort > /tmp/doctorjk-journal-rutas-despues.txt
+    else
+      : > /tmp/doctorjk-journal-rutas-despues.txt
+    fi
+    if ! desaparecidos=\$(comm -23 /tmp/doctorjk-journal-rutas-antes.txt /tmp/doctorjk-journal-rutas-despues.txt); then
+      echo 'FALLO: no se pudieron comparar las rutas de journal en Fase E' >&2
+      false
+    fi
+    if [[ -n \"\$desaparecidos\" ]]; then
+      echo 'ARCHIVOS DE JOURNAL DESAPARECIDOS:' >&2
+      echo \"\$desaparecidos\" >&2
+      divergencia=1
+    fi
+
+    if (( divergencia )); then
+      echo 'DIVERGENCIA REAL DETECTADA en la Fase E -- evidencia conservada, NO se borra:' >&2
+      echo '  manifests: /tmp/doctorjk-candidatos-*, /tmp/doctorjk-journal-*' >&2
+      echo '  directorio de prueba sin tocar: /var/tmp/doctorjk-gate4-varlog, /var/tmp/doctorjk-gate4-runlog-journal' >&2
+      echo 'Investigar antes de dar el intento por cerrado.' >&2
+      trap - ERR
+      exit 1
+    fi
+
+    trap - ERR
+    echo 'INTEGRIDAD CONFIRMADA (respaldo de Fase E): /var/log real intacto'
+    sudo rm -rf /var/tmp/doctorjk-gate4-varlog /var/tmp/doctorjk-gate4-runlog-journal
     sudo rm -f /tmp/doctorjk-candidatos-antes.sha256 /tmp/doctorjk-candidatos-despues.sha256 \
       /tmp/doctorjk-journal-archivado-antes.sha256 /tmp/doctorjk-journal-archivado-despues.sha256 \
       /tmp/doctorjk-journal-rutas-antes.txt /tmp/doctorjk-journal-rutas-despues.txt
   else
-    echo 'sin manifest pendiente -- ya se verificó en el escenario (b), o el aislamiento nunca se usó en este intento'
+    echo 'sin manifest pendiente -- ya se verificó (y limpió) en el escenario (b), o el aislamiento nunca se usó en este intento'
   fi
+  sudo rm -f /etc/doctorjk/config.toml.bak-gate44
+  sudo rm -rf /tmp/doctorjk-deploy
 "
 ```
 
-Un `diff` con salida (cualquier línea) es una divergencia real -- pararse
-ahí y no dar la Fase E por terminada hasta entenderla, igual que cualquier
-otro chequeo de salud de este protocolo.
+Una salida no-cero de este bloque es una divergencia real -- pararse ahí y
+no dar la Fase E por terminada hasta entenderla, igual que cualquier otro
+chequeo de salud de este protocolo. `doctorjk.service` ya volvió a ver el
+`/var/log` real desde el bloque anterior (el `restart` de la config no
+depende de este chequeo), así que no queda aislado mientras se investiga
+-- solo el directorio de prueba y los manifests quedan sin tocar.
 
 Las unidades `doctorjk-test-*` quedan detenidas, sin unit files y sin
 marcador. `.env` nunca se tocó (hallazgo (f)), así que no hay nada que
@@ -1850,3 +2483,359 @@ probó todavía en el VPS -- el próximo Paso 0/Fase A los ejercita por
 primera vez ahí. Retomar desde el cleanup de `fix_puerto.sh` en B2 (el
 resto de B2, la transición a Fase C, y las Fases C/D/E completas no se
 llegaron a correr) con Fase A repetida desde cero.
+
+## 2026-09-01 — B1 Modo 3 local implementado, B2 pendiente
+
+Se ejecutó el bloque local de `docs/plan-mvp-hoy.md` hasta su gate de salida:
+
+- Contratos inmutables de Modo 3 agregados en `doctorjk/modelos.py`:
+  `CorrectionStep`, `CorrectionPlan`, `ExecutionResult` y `EscalationState`,
+  con argv estructurado.
+- Lista blanca creada en `doctorjk/lista_blanca.py`: valida comando, cantidad
+  de argumentos, unidad systemd aprobada, archivo regular bajo raíz aprobada,
+  rutas absolutas, traversal, symlinks y metacaracteres.
+- Planificador creado en `doctorjk/planificador.py` y prompt en
+  `prompts/planificador.md`: JSON estricto, sin campos extra, con límite de 6
+  pasos y 16 KiB.
+- Ejecutor creado en `doctorjk/ejecutor.py`: revalida cada paso, respeta
+  `dry_run`, exige `auto_fix` para ejecución real, ejecuta verificación de solo
+  lectura y aborta al primer resultado inesperado.
+- `remediador.py`, `main.py` e `informe.py` quedaron conectados para Modo 3:
+  la auditoría completa se sanitiza y se anexa al informe.
+- `install.sh` ahora copia `prompts/planificador.md`; antes una instalación con
+  `modo_remediacion="automatico"` podía fallar por prompt ausente.
+- `README.md` y `docs/arquitectura.md` se actualizaron para reflejar el diseño
+  integrado.
+
+Medición local real:
+
+```text
+.venv/bin/pytest -q
+346 passed in 5.39s
+
+python -m compileall doctorjk
+OK
+
+git diff --check
+OK
+```
+
+B2 no se ejecutó todavía. Motivo: el plan exige punto de control humano antes
+de cada acción mutante en el VPS, y además MauItu prohibió push desde el agente.
+Sin publicar la rama, el VPS sigue en `main` y no puede desplegar exactamente
+este corte por `git pull`. Acceso no mutante verificado por Tailscale:
+`ssh beetle@100.112.242.120` respondió `beetle-vps` y el repo remoto está en
+`main...origin/main`. No se modificó el VPS.
+
+Pendiente inmediato:
+
+1. MauItu debe hacer push de `mvp/integracion-modo-1` o autorizar un mecanismo
+   alternativo de despliegue local por archive.
+2. Autorizar snapshot `pre-modo3` antes del primer `auto_fix=true`.
+3. Ejecutar B2 con puntos de control por grupo de comandos mutantes.
+4. Completar B3 solo con corridas realmente medidas; hoy no hay filas nuevas de
+   VPS para la matriz.
+
+## 2026-09-01 — B2 parcial: deploy y Modo 3 dry-run en VPS
+
+Se obtuvo autorización humana para continuar sin push y se ejecutó el camino de
+menor riesgo:
+
+- No se pudo crear snapshot `pre-modo3`: el host local no tiene `oci`, no hay
+  `~/.oci/config`, no hay variables `OCI_*`, y el repo remoto solo expone
+  workflows de despliegue y restauración, no de creación de snapshot.
+- Por esa razón no se ejecutó ningún `auto_fix=true`. La regla del plan se
+  respetó: sin snapshot, no hay corrección real.
+- Se desplegó el worktree local al VPS por `git archive`/tarball temporal y
+  `install.sh`. Verificado: `doctorjk.service` y `doctorjk-trigger.service`
+  activos, Modo 3 instalado (`planificador.py`, `ejecutor.py`,
+  `prompts/planificador.md`) y `compileall` remoto OK.
+- Se creó andamiaje efímero bajo `/run/systemd/system/`:
+  `doctorjk-test-svc.service` y `doctorjk-test-llmstub.service`. No se tocaron
+  `nginx`, `postgresql`, `appcarga` ni `cron`.
+- Se configuró temporalmente `modo_remediacion="automatico"`,
+  `auto_fix=false`, `dry_run=true`, con stub local OpenAI-compatible en
+  `127.0.0.1:8998`.
+
+Primer dry-run: el plan fue rechazado por `incident_id` incorrecto. Ese rechazo
+fue correcto y reveló un defecto real del código: `SanitizedEvidence` tenía el
+ID, pero `planificador.py` no lo incluía en el mensaje enviado al modelo. Se
+corrigió localmente agregando `incident_id`, timestamp y errores parciales al
+input del planificador, se probó y se redeplegó.
+
+Segundo dry-run: exitoso. El VPS generó dos informes sanitizados copiados al
+repo en `pruebas/resultados/2026-09-01_modo3_vps/`:
+
+- `20260901_225415_service_failed.md`
+- `20260901_225415_port_down.md`
+
+Ambos muestran `## Corrección automática (Modo 3)`, resultado
+`[DRY-RUN] Ningún comando fue ejecutado`, comando validado por lista blanca
+(`systemctl restart doctorjk-test-svc.service`) y cero mutación real. Verificado
+después: `doctorjk-test-svc.service` siguió `inactive`.
+
+Cleanup ejecutado y verificado:
+
+- `config.toml` restaurado a `modo_remediacion="diagnostico"`,
+  `auto_fix=false`, `dry_run=true`.
+- Unidades `doctorjk-test-*`, stub y archivos temporales removidos.
+- Informes espurios del VPS (`20260901_225125*`, `20260901_225415*`) borrados
+  después de copiar los sanitizados al repo.
+- Servicios reales finales activos: `nginx`, `postgresql`, `cron`,
+  `doctorjk.service`, `doctorjk-trigger.service`.
+- `systemctl --failed`: 0 unidades.
+- Disco `/`: 3%; memoria disponible: 11280 MB.
+
+Verificación local final:
+
+```text
+.venv/bin/pytest -q
+347 passed in 5.80s
+
+python -m compileall doctorjk
+OK
+
+git diff --check
+OK
+```
+
+Pendiente para cerrar el plan completo:
+
+1. Crear snapshot `pre-modo3` desde un entorno con OCI CLI/credenciales, o
+   agregar un workflow controlado de creación de snapshot.
+2. Repetir B2 con `auto_fix=true`: Modo 2 real y un Modo 3 real sobre unidad
+   efímera.
+3. Escribir oráculos antes de esas corridas y actualizar la matriz con medición
+   completa.
+
+## 2026-09-02 — B2 parcial con ejecución real: Modo 2 y Modo 3 service_failed
+
+MauItu confirmó que el snapshot ya estaba creado. Desde esta máquina no se pudo
+verificar por OCI (no hay CLI ni credenciales), así que se continuó con esa
+confirmación humana como precondición satisfecha.
+
+### Modo 2 real
+
+Oráculo escrito antes de ejecutar:
+`pruebas/esperados/2026-09-01_modo2_service_failed_vps.md`.
+
+Corrida:
+
+- Config temporal: `modo_remediacion="scripts"`, `auto_fix=true`,
+  `dry_run=false`.
+- Servicio vigilado: `doctorjk-test-svc.service`, unit file efímero en
+  `/run/systemd/system/`.
+- Diagnóstico por stub local OpenAI-compatible en `127.0.0.1:8998`.
+- Provocación: `systemctl stop doctorjk-test-svc.service`.
+
+Resultado medido:
+
+- Detectado: 2026-09-02T01:18:57Z.
+- Confirmado: 2026-09-02T01:19:02Z.
+- Informe: 2026-09-02T01:20:02Z.
+- Corrección: `sudo -n /opt/doctorjk/scripts-fix/fix_servicio.sh
+  doctorjk-test-svc.service`.
+- Postcondición: `doctorjk-test-svc.service` quedó `active`.
+- Informe sanitizado copiado al repo:
+  `pruebas/resultados/2026-09-02_modo2_vps/20260902_011902_service_failed.md`.
+
+### Hallazgo antes de Modo 3 real
+
+Modo 3 todavía no tenía una vía de privilegios viable: `ejecutor.py` ejecutaba
+`systemctl restart` directamente como usuario `doctorjk`, y systemd rechazaba la
+acción con `Interactive authentication required`. Confirmación no destructiva:
+`sudo runuser -u doctorjk -- systemctl restart doctorjk-test-svc.service` salió
+con código 1.
+
+Corrección de diseño implementada antes de seguir:
+
+- Nuevo `doctorjk/ayudante_privilegiado.py`.
+- `install.sh` autoriza por sudoers solo el comando exacto:
+  `/opt/doctorjk/venv/bin/python3 -I -m doctorjk.ayudante_privilegiado`.
+- `ejecutor.py` usa ese helper solo para acciones mutantes; verificaciones de
+  solo lectura siguen directas.
+- El helper corre como root, relee `config.toml`, reconstruye la política y
+  revalida el argv contra `lista_blanca.py` antes de ejecutar.
+
+Trade-off aceptado: se agrega un canal de escalación para Modo 3, pero no se da
+sudo directo a `systemctl`, `rm` ni `truncate`. La validación se repite del lado
+privilegiado y falla cerrado.
+
+### Modo 3 real
+
+Oráculo escrito antes de ejecutar:
+`pruebas/esperados/2026-09-01_modo3_service_failed_vps.md`.
+
+Corrida:
+
+- Config temporal: `modo_remediacion="automatico"`, `auto_fix=true`,
+  `dry_run=false`.
+- Servicio vigilado: `doctorjk-test-svc.service`.
+- Planificador por stub local, con plan JSON de un paso:
+  `systemctl restart doctorjk-test-svc.service` + verificación
+  `systemctl is-active doctorjk-test-svc.service`.
+- Provocación: `systemctl stop doctorjk-test-svc.service`.
+
+Resultado medido:
+
+- Detectado: 2026-09-02T01:23:13Z.
+- Confirmado: 2026-09-02T01:23:18Z.
+- Informe: 2026-09-02T01:24:18Z.
+- Helper sudo ejecutado: `COMMAND=/opt/doctorjk/venv/bin/python3 -I -m
+  doctorjk.ayudante_privilegiado`.
+- Resultado de Modo 3: `resolved`, `dry_run=false`, 1 paso, sin escalamiento.
+- Postcondición: `doctorjk-test-svc.service` quedó `active`.
+- Informe sanitizado copiado al repo:
+  `pruebas/resultados/2026-09-02_modo3_vps/20260902_012318_service_failed.md`.
+
+Cleanup final verificado:
+
+- `config.toml` restaurado a `modo_remediacion="diagnostico"`,
+  `auto_fix=false`, `dry_run=true`.
+- Unidades `doctorjk-test-*`, stub y temporales removidos.
+- Informes de prueba removidos del VPS después de copiar los `.md` sanitizados
+  al repo.
+- Servicios reales activos: `nginx`, `postgresql`, `cron`, `doctorjk.service`,
+  `doctorjk-trigger.service`.
+- `systemctl --failed`: 0.
+- Disco `/`: 3%; memoria disponible: 11276 MB.
+
+Verificación local final:
+
+```text
+.venv/bin/pytest -q
+347 passed in 6.15s
+
+python -m compileall doctorjk
+OK
+
+git diff --check
+OK
+```
+
+Queda pendiente de B2: `port_occupied`, `disk_full` con aislamiento de logs y
+`memory_low` si cabe en tiempo. Hoy se demostraron las dos correcciones reales
+de menor radio de impacto.
+
+## 2026-09-02 — B2 completado en VPS sobre andamiaje efímero
+
+Se ejecutaron las corridas restantes de B2, todas con `auto_fix=true` y sin
+tocar servicios reales del VPS.
+
+### `port_occupied` real, Modo 2
+
+Oráculo previo:
+`pruebas/esperados/2026-09-02_modo2_port_occupied_vps.md`.
+
+Andamiaje:
+
+- `doctorjk-test-owner.service`: dueño esperado de `127.0.0.1:18080`.
+- `doctorjk-test-occupier.service`: ocupante aprobado del mismo puerto.
+- `ocupantes_puerto_aprobados = ["doctorjk-test-occupier.service"]`.
+
+Resultado:
+
+- Detectado: 2026-09-02T01:32:32Z.
+- Confirmado: 2026-09-02T01:32:37Z.
+- Informe: 2026-09-02T01:33:37Z.
+- Corrección: `fix_puerto.sh 18080`.
+- Postcondición: ocupante `inactive`, dueño esperado `active`, puerto 18080
+  escuchando.
+- Informe copiado:
+  `pruebas/resultados/2026-09-02_modo2_vps/20260902_013237_port_occupied.md`.
+
+### Aborto forzado, Modo 3
+
+Oráculo previo:
+`pruebas/esperados/2026-09-02_modo3_aborto_vps.md`.
+
+Plan de dos pasos con primer comando permitido pero verificación imposible
+(`stdout_contains = "SALIDA_IMPOSIBLE"`).
+
+Resultado:
+
+- Detectado: 2026-09-02T01:35:35Z.
+- Confirmado: 2026-09-02T01:35:40Z.
+- Informe: 2026-09-02T01:36:40Z.
+- Primer paso ejecutado por helper privilegiado.
+- Verificación real devolvió `active`, no coincidió con el oráculo imposible.
+- Resultado: `failed`, escalamiento `verificación inesperada; se aborta`,
+  1 paso pendiente.
+- Informe copiado:
+  `pruebas/resultados/2026-09-02_modo3_vps/20260902_013540_service_failed_abort.md`.
+
+### `disk_full` real aislado, Modo 2
+
+Oráculo previo:
+`pruebas/esperados/2026-09-02_modo2_disk_full_vps.md`.
+
+Andamiaje:
+
+- Drop-in efímero:
+  `/run/systemd/system/doctorjk.service.d/90-doctorjk-gate4-log-isolation.conf`.
+- `BindPaths=/var/tmp/doctorjk-gate4-varlog:/var/log`.
+- `BindPaths=/var/tmp/doctorjk-gate4-runlog-journal:/run/log/journal`.
+- Filler: `/var/tmp/doctorjk-gate4-varlog/app.log.9`, 2 GiB, mtime > 3 días.
+- Decoy activo: `/var/tmp/doctorjk-gate4-varlog/app.log`, no debía borrarse.
+- `disco_pct = 3`; el filler subió `/` de 3% a 5%.
+
+Resultado:
+
+- Detectado: 2026-09-02T01:38:56Z.
+- Confirmado: 2026-09-02T01:39:01Z.
+- Informe: 2026-09-02T01:40:01Z.
+- Corrección: `fix_disco.sh /`.
+- Borrado real: solo `/var/log/app.log.9` dentro del namespace aislado.
+- Postcondición: `/` volvió a 3%, bajo/igual al umbral.
+- `/var/log` real del host no fue tocado.
+- Informe copiado:
+  `pruebas/resultados/2026-09-02_modo2_vps/20260902_013901_disk_full.md`.
+
+Nota técnica: el comando de preparación salió con código 1 por una verificación
+posterior, pero el escenario ya estaba armado y el incidente ya confirmado. Se
+continuó observando la remediación y luego se hizo cleanup completo. El gate
+relevante de aislamiento se cumplió: el script solo vio y borró el archivo del
+bind aislado.
+
+### `memory_low` real acotado por cgroup, Modo 2
+
+Oráculo previo:
+`pruebas/esperados/2026-09-02_modo2_memory_low_vps.md`.
+
+Andamiaje:
+
+- `doctorjk-test-memhog.service` con `MemoryAccounting=yes` y `MemoryMax=300M`.
+- Primera ejecución asignó ~225 MiB; después del restart, un marcador evitó
+  reasignar memoria.
+- `memoria_disponible_mb = 11150`.
+
+Resultado:
+
+- Detectado: 2026-09-02T01:41:49Z.
+- Confirmado: 2026-09-02T01:41:54Z.
+- Informe: 2026-09-02T01:42:54Z.
+- Corrección: `fix_memoria.sh memory`.
+- Precondición: 11038 MB disponibles; unidad usaba 225 MB; déficit 112 MB.
+- Postcondición: 11258 MB disponibles.
+- Informe copiado:
+  `pruebas/resultados/2026-09-02_modo2_vps/20260902_014154_memory_low.md`.
+
+### Estado final del VPS
+
+Cleanup final verificado:
+
+- `config.toml`: `modo_remediacion="diagnostico"`, `auto_fix=false`,
+  `dry_run=true`.
+- Servicios reales activos: `nginx`, `postgresql`, `cron`, `doctorjk.service`,
+  `doctorjk-trigger.service`.
+- Sin unidades `doctorjk-test-*`.
+- Sin drop-ins temporales, backups `config.toml.bak-*` ni directorios
+  `/var/tmp/doctorjk-gate4-*`.
+- `systemctl --failed`: 0.
+- Disco `/`: 3%; memoria disponible: 11276 MB.
+
+B2 queda completo para el alcance recortado de MVP: los cuatro escenarios de
+Modo 2 se ejecutaron con corrección real; Modo 3 tuvo dry-run, ejecución real y
+aborto forzado sobre unidad efímera. Lo que no se midió sigue siendo calidad
+diagnóstica del modelo real, porque esta ventana usó stub local para no gastar
+Cloudflare ni mezclar latencia del proveedor con remediación.

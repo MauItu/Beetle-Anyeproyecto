@@ -38,14 +38,14 @@ y las convenciones que debe respetar.
 
 ## Estado
 
-Fases 1–6 están **escritas pero no integradas**. `doctorjk/monitor.py` muestrea servicios, disco,
-memoria, puertos y carga y normaliza esas lecturas a señales (tarea #173); `doctorjk/detector.py`,
-`recolector.py`, `sanitizador.py`, `llm.py` e `informe.py` existen y tienen pruebas unitarias en
-verde, pero `doctorjk/main.py` todavía no los conecta: el ejecutable real sigue registrando cada
-muestra en vez de evaluarla con el Detector. Nada de esto está instalado en el VPS de pruebas.
-Ver [docs/plan-finalizacion-mvp.md](docs/plan-finalizacion-mvp.md) para el estado auditado y la
-secuencia vigente hasta v0.1.0 (el histórico [docs/plan-mvp.md](docs/plan-mvp.md) queda
-supersedido).
+El corte local integra Modo 1, Modo 2 y Modo 3. `doctorjk/main.py` mantiene el detector de larga
+vida, espera la ventana +1 minuto, recolecta evidencia, la sanitiza, pide diagnóstico y escribe
+informes. Modo 2 anexa la bitácora de scripts deterministas. Modo 3 genera un plan JSON estricto,
+lo filtra por lista blanca, respeta `dry_run`/`auto_fix`, ejecuta paso a paso y aborta ante la
+primera verificación inesperada.
+
+El estado de validación contra VPS se documenta en [docs/progreso-mvp.md](docs/progreso-mvp.md) y
+el diseño técnico en [docs/arquitectura.md](docs/arquitectura.md).
 
 ## Los tres modos
 
@@ -57,3 +57,30 @@ supersedido).
 
 Los Modos 2 y 3 solo se activan con configuración explícita (`--auto-fix`). Por defecto,
 Doctor J/K únicamente diagnostica.
+
+## Instalación local en un servidor
+
+```bash
+sudo ./instalador/install.sh
+sudo install -m 0600 -o root -g doctorjk .env.example /etc/doctorjk/.env
+sudo systemctl restart doctorjk.service doctorjk-trigger.service
+```
+
+Después de instalar, editar `/etc/doctorjk/config.toml` y `/etc/doctorjk/.env`.
+La credencial del proveedor va solo en `DOCTORJK_LLM_API_KEY`.
+
+## Operación
+
+```bash
+doctorjk --once --dry-run
+doctorjk --once --auto-fix
+systemctl status doctorjk.service doctorjk-trigger.service
+journalctl -u doctorjk.service -f
+```
+
+`--dry-run` fuerza simulación y `--auto-fix` fuerza ejecución real para esa corrida. Son
+incompatibles. Para apagarlo:
+
+```bash
+sudo systemctl disable --now doctorjk.service doctorjk-trigger.service
+```
