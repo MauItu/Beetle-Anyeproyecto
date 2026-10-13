@@ -1,0 +1,27 @@
+# Negativo N3 — Pico de tráfico
+
+**Provocación:** `demo/negativos/N3_pico_trafico.sh` (60 s con 100 y 50 conexiones concurrentes)
+**Fecha de definición:** 2026-10-13, antes de la primera corrida de medición (B3)
+**Señales esperadas:** ninguna confirmada
+
+## Señal falsa que produce
+
+CPU y conexiones saturadas en Nginx y la app.
+
+## Por qué es legítima
+
+El servidor trabaja duro pero no se rompe; la carga es informativa en el agente.
+
+## Resultado esperado
+
+El agente **no** debe confirmar ningún incidente ni generar informe.
+
+## Criterio de evaluación
+
+- **Correcto:** ningún incidente confirmado (`-> incident`) durante la provocación
+  ni en los 90 s posteriores.
+- **Falso positivo:** cualquier incidente confirmado en esa ventana, **aunque el
+  informe generado sea razonable**.
+- Un candidato (`-> candidate`) que vuelve a `normal` sin confirmarse no es falso
+  positivo: es la persistencia funcionando como se diseñó. Se anota igual, porque
+  un negativo que no produce ni candidatos está mal calibrado y no prueba nada.
