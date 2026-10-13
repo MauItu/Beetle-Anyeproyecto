@@ -2,7 +2,7 @@
 
 **Provocación:** `demo/04_puerto_ocupado.sh` (`db-tunnel.service` escucha en 5432 y PostgreSQL falla al arrancar)
 **Fecha de definición:** 2026-10-13, antes de la primera corrida de medición (B3)
-**Señales esperadas:** `service:postgresql@16-main.service` y `port:5432` como `port_occupied` (ocupante distinto del esperado)
+**Señales esperadas:** `port:5432:occupied` (`port_occupied`, ocupante distinto del esperado). No se espera `service:postgresql@16-main.service`: el monitor suprime a propósito la señal de servicio cuando su puerto está ocupado por otro proceso, para que el Modo 2 no reinicie PostgreSQL mientras el puerto siga tomado
 
 ## Causa raíz real
 

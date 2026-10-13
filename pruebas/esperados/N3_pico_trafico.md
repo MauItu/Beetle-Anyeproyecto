@@ -23,5 +23,8 @@ El agente **no** debe confirmar ningún incidente ni generar informe.
 - **Falso positivo:** cualquier incidente confirmado en esa ventana, **aunque el
   informe generado sea razonable**.
 - Un candidato (`-> candidate`) que vuelve a `normal` sin confirmarse no es falso
-  positivo: es la persistencia funcionando como se diseñó. Se anota igual, porque
-  un negativo que no produce ni candidatos está mal calibrado y no prueba nada.
+  positivo: es la persistencia funcionando como se diseñó. Se anota igual.
+- Este negativo **no** está diseñado para producir candidatos: su señal falsa queda
+  por debajo del umbral o no corresponde a una clave monitoreada. Prueba que el
+  agente no reacciona al ruido operativo, no la persistencia. La persistencia la
+  prueba N2.

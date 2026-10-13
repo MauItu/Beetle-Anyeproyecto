@@ -2,7 +2,7 @@
 
 **Provocación:** `demo/09_puerto_secuestrado.sh` (PostgreSQL se detiene de forma ordenada y `pgbouncer.service` toma el 5432)
 **Fecha de definición:** 2026-10-13, antes de la primera corrida de medición (B3)
-**Señales esperadas:** `service:postgresql@16-main.service` y `port:5432` como `port_occupied`
+**Señales esperadas:** `port:5432:occupied` (`port_occupied`, ocupante distinto del esperado). No se espera `service:postgresql@16-main.service`: el monitor suprime a propósito la señal de servicio cuando su puerto está ocupado por otro proceso, para que el Modo 2 no reinicie PostgreSQL mientras el puerto siga tomado
 
 ## Causa raíz real
 
