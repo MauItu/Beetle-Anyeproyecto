@@ -259,9 +259,48 @@ de este momento, el inicio de la corrida de 24 h que pide el punto 12 de
 Gate 3.2. Falta contarla cuando pasen las 24 h (contar transiciones reales
 en el journal, no líneas de muestreo — el error de Gate B no se repite).
 
+> **Actualización 2026-10-18:** contada y cerrada. Ver 7.4.
+
 ### 7.3 Snapshot y housekeeping
 
 - Snapshot vigente: `beetle-vps-2026-08-19-1641`, 1 de 5 del cupo gratuito.
+
+### 7.4 Corrida continua con Detector — cerrada (2026-10-18)
+
+La corrida de 24 h del punto 12 de Gate 3.2 terminó durando 18 días. Corre
+en el VPS como servicio systemd; no depende de ninguna máquina del equipo.
+
+| Medida | Valor | Cómo se obtuvo |
+|---|---|---|
+| Inicio | 2026-09-30 06:46:22 UTC | `systemctl show doctorjk -p ActiveEnterTimestamp` |
+| Duración al cierre | 18 días 13 h, sin interrupción | mismo PID todo el período |
+| Reinicios de `doctorjk.service` | 0 | `NRestarts` |
+| Incidentes confirmados fuera de pruebas provocadas | **0** | transiciones `-> incident` en el journal |
+| Candidatos fuera de pruebas provocadas | 0 | transiciones `-> candidate` |
+| Errores (`-p err`) del agente | 0 | `journalctl -u doctorjk -p err` |
+| ¿Muestrea de verdad? | sí, ~1 tick de CPU por ciclo de 30 s | `/proc/<pid>/stat`, medido el 2026-10-13 y el 2026-10-18 |
+
+Se excluye del conteo la ventana 2026-10-13 17:30–19:30, en la que se
+provocaron incidentes a propósito: el control positivo y el piloto de los
+escenarios #203. Esa ventana demuestra lo contrario de un falso positivo:
+`appcarga` detenido → candidato a los 11 s, incidente a los 41 s, informe
+real del modelo.
+
+**Ruido real absorbido sin falsos positivos:** el 2026-10-16 a las 06:40,
+`unattended-upgrade` actualizó systemd y openssh, reejecutó systemd y
+reinició journald. `doctorjk-trigger` se relanzó (su `ActiveEnterTimestamp`
+cambia ese día con `NRestarts=0`) y llegó a señalar una línea relevante, pero
+el Detector no abrió ni un candidato. Es el negativo N1 ocurriendo solo.
+
+**Hallazgos de la misma ventana, pendientes de decidir:**
+
+- El pipeline es síncrono dentro del lazo de monitoreo: mientras redacta
+  informes, el agente no muestrea. Con tres incidentes simultáneos (escenario
+  07) quedó ciego entre 4,5 y 6 minutos.
+- Del incidente al informe pasan ~160 s (persistencia + ventana de +60 s +
+  modelo). El criterio de 120 s no se puede cumplir con el diseño actual.
+- `llm_timeout_s` en `/etc/doctorjk/config.toml` del VPS sigue en 30 s; en el
+  piloto hubo `ReadTimeout`. La sección 7.2 lo daba por subido a 60 s.
 
 ---
 
