@@ -2878,3 +2878,13 @@ Modo 2 se ejecutaron con corrección real; Modo 3 tuvo dry-run, ejecución real 
 aborto forzado sobre unidad efímera. Lo que no se midió sigue siendo calidad
 diagnóstica del modelo real, porque esta ventana usó stub local para no gastar
 Cloudflare ni mezclar latencia del proveedor con remediación.
+
+---
+
+## Cierre del proyecto (2026-11-24)
+
+El proyecto se cerró con el fin del semestre. Estado final:
+
+- **B3 (#205) completo:** 42/42 corridas. Detección 27/27, 0 falsos positivos en 15 negativos y causa raíz correcta en 11/27 (por debajo de la meta del 80 %). Detalle y lectura en `pruebas/resultados/2026-10-18_b3/matriz_resultados.md`.
+- **Infraestructura dada de baja:** la instancia `beetle-vps`, su disco, los snapshots, la IP reservada, la VCN y el usuario `beetle-restore-bot` se borraron de Oracle; el nodo salió del tailnet. Los workflows de restore y despliegue quedaron desactivados y sus secrets borrados. **El runbook de restore ya no aplica.**
+- **Respaldo:** los resultados crudos de B3 y del piloto, la configuración del servidor, el journal del agente y un volcado de `cargatest` se guardaron fuera del repo, en el respaldo local del equipo.
