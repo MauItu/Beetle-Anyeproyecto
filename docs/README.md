@@ -9,7 +9,8 @@ diferencia sin resolver.
 ```
 docs/
 ├── autogestion/                     # anteproyecto de la práctica de autogestión 2027-1
-│   └── anteproyecto-autogestion.docx
+│   ├── anteproyecto-autogestion.docx
+│   └── preguntas-defensa.md
 ├── doctor-jk-proyecto.md            # documento maestro (v5.1)
 ├── doctor-jk-roadmap.md             # fases del prototipo (v4.0, cerrado)
 ├── doctor-jk-tareas.md              # 56 tareas del prototipo (v4.0, cerrado)
@@ -26,7 +27,7 @@ docs/
 
 | Documento | Contenido |
 |---|---|
-| [autogestion/](autogestion/) | Anteproyecto (4 páginas, con la estructura de los lineamientos). Los campos en amarillo están por completar. **No subir al repositorio la versión con código estudiantil** |
+| [autogestion/](autogestion/) | Anteproyecto (4 páginas, con la estructura de los lineamientos). Los campos en amarillo están por completar. **No subir al repositorio la versión con código estudiantil**. Incluye las [preguntas y respuestas](autogestion/preguntas-defensa.md) para sustentarlo |
 | [arquitectura.md](arquitectura.md) | Contratos entre módulos, privacidad, modos, salvaguardas y formato del plan del Modo 3 |
 | [doctor-jk-proyecto.md](doctor-jk-proyecto.md) | v5.1. Ikigai, problema, solución, arquitectura, stack, costos, prompt, remediador, escenarios, métricas, riesgos, modelo de producto |
 | [doctor-jk-roadmap.md](doctor-jk-roadmap.md) | Histórico: las 10 fases del prototipo, con su duración y su lista de recorte |

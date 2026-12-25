@@ -1251,9 +1251,8 @@ Cambias una variable de entorno y el agente funciona con otro proveedor. Por eso
 
 Doctor J/K es código cerrado y propietario. Se distribuye como paquete instalable o imagen Docker, no como código fuente. Como Beetle no está constituida, no puede ser titular del software: la titularidad se define entre sus autores.
 
-**Pendiente antes de la práctica:** el prototipo lo escribieron dos personas y en el repositorio no
-consta un acuerdo que defina la titularidad ni que autorice a uno de los autores a continuarlo en su
-práctica. Ese acuerdo debe quedar por escrito.
+El prototipo lo escribieron dos personas, que ya tienen un acuerdo sobre el proyecto. La práctica la
+desarrolla una de ellas.
 
 ### El acceso al LLM es parte del servicio
 
