@@ -2,20 +2,25 @@
 
 **Diagnosticador experto de servidores con inteligencia artificial**
 
-Documento de proyecto — versión 5.0 (práctica de autogestión 2027-1)
+Documento de proyecto — versión 5.1 (práctica de autogestión 2027-1)
 
-> **Qué es esta versión.** La v4.0 describía un prototipo de 10 semanas hecho en equipo. La v5.0
+> **Qué es esta versión.** La v4.0 describía un prototipo de 10 semanas hecho en equipo. La v5
 > parte de ese prototipo ya construido y medido, y describe su continuación como práctica de
 > autogestión de 16 semanas. El documento que se entrega a la universidad es
 > [`autogestion/anteproyecto-autogestion.docx`](autogestion/anteproyecto-autogestion.docx); este es
 > el respaldo técnico y de producto.
+>
+> **Qué ajusta la v5.1.** Beetle se describe como lo que es, una idea de negocio con prototipo
+> funcional; la validación pasa de un piloto en empresas a cuatro semanas de operación continua en un
+> servidor propio, y se incorporan la encuesta exploratoria y el precio preliminar.
 
 | Qué cambió frente a la v4.0 | Sección |
 |---|---|
 | El prototipo pasa a ser línea base, con sus resultados medidos | 11, 16 |
-| El alcance es la práctica individual: precisión, empaquetado, piloto y modelo de negocio | 19, 20 |
-| El Modo 3 está implementado; en la práctica no se amplía ni se activa en servidores de terceros | 4, 14, 19 |
+| El alcance es la práctica individual: precisión, empaquetado, validación y modelo de negocio | 19, 20 |
+| El Modo 3 está implementado; en la práctica no se amplía ni se activa durante la validación | 4, 14, 19 |
 | La competencia incluye asistentes con IA, no solo herramientas de alerta | 3.2, 22 |
+| Primeros datos del mercado objetivo, con sus límites | 3.4, 23 |
 | Los tiempos son los medidos, no los proyectados | 1, 6.2 |
 | Costos corregidos: Kimi K2.6 y DeepSeek ya no son gratis en Cloudflare | 10, 14.3, 21 |
 | El VPS de Oracle ya no existe; hace falta un entorno nuevo | 8, 9, 18 |
@@ -99,7 +104,7 @@ Un ingeniero de sistemas senior cobra entre $40 y $150 por hora por diagnosticar
 
 Doctor J/K es un **agente que vive dentro de un servidor, detecta cuando algo se rompe, explica qué pasó en lenguaje claro, y opcionalmente lo arregla solo**.
 
-Es un producto de la empresa **Beetle**.
+Es el producto de **Beetle**, una idea de negocio nacida como proyecto académico. Beetle no está constituida como empresa y no tiene clientes ni ingresos.
 
 No es un monitor — es un diagnosticador experto con capacidad de corrección. La diferencia: un monitor enciende una alarma y espera a que alguien reaccione. Doctor J/K investiga, explica, guía y (en su modo avanzado) resuelve.
 
@@ -206,8 +211,27 @@ Para una empresa con un SLA de 99.9%, el presupuesto de caída es de 8.7 horas a
 
 > Los 45 minutos que usa este documento son un supuesto del equipo, no una medición. Como referencia
 > externa, [New Relic (2026)](https://newrelic.com/press-release/20260922) reporta en promedio 41 minutos para detectar y 54 para resolver una
-> interrupción de alto impacto, en una encuesta a 2.575 profesionales de 24 países. El piloto de la
-> práctica es la oportunidad de medirlo con el cliente objetivo.
+> interrupción de alto impacto, en una encuesta a 2.575 profesionales de 24 países. Las
+> entrevistas de la práctica son la oportunidad de preguntarlo al cliente objetivo.
+
+### 3.4 Lo que indica la encuesta
+
+El equipo hizo una encuesta exploratoria en la asignatura de Emprendimiento y la difundió en foros. De
+ella salieron el propósito del producto, el perfil del cliente (sección 2) y el precio preliminar
+(sección 23).
+
+| Pregunta | Resultado |
+|---|---|
+| Gasto actual en herramientas de monitoreo | El 57 % no paga nada |
+| Disposición a pagar por servidor al mes | El 66 % pagaría entre 1 y 7 dólares |
+
+**Límites.** Respondieron entre 30 y 40 personas; el total exacto y la distribución por países están por
+confirmar con el archivo original. El formulario estaba en inglés y no hubo muestreo, así que los
+resultados orientan, pero no representan a las pymes colombianas. Las entrevistas de la práctica
+(sección 19) contrastan justamente ese punto.
+
+Las proyecciones financieras que se hicieron en esa asignatura (inversión, ventas, gastos y cobertura
+por ciudades) fueron un ejercicio de clase con supuestos. No respaldan ninguna cifra de este documento.
 
 ---
 
@@ -230,7 +254,7 @@ Además del informe, el agente identifica el *tipo* de incidente y ejecuta un sc
 
 ### Modo 3 — Remediador Automático
 
-El modelo no solo diagnostica sino que genera un plan de corrección específico para ese incidente particular, y el agente lo ejecuta paso a paso con validación. Más flexible que el Modo 2 (cubre incidentes que no tienen script preescrito) pero requiere más salvaguardas. Es un diferenciador del producto y ya está implementado con sus cinco salvaguardas (sección 14). Durante la práctica no se amplía ni se activa en servidores de terceros: antes de dejar que el agente corrija, su diagnóstico tiene que ser confiable.
+El modelo no solo diagnostica sino que genera un plan de corrección específico para ese incidente particular, y el agente lo ejecuta paso a paso con validación. Más flexible que el Modo 2 (cubre incidentes que no tienen script preescrito) pero requiere más salvaguardas. Es un diferenciador del producto y ya está implementado con sus cinco salvaguardas (sección 14). La práctica no lo amplía, y permanece desactivado durante la validación: antes de dejar que el agente corrija, su diagnóstico tiene que ser confiable.
 
 ```
 Vigilancia  →  Detección  →  Recolección  →  Diagnóstico  →  Corrección
@@ -573,7 +597,7 @@ Estas cifras corresponden al desarrollo del prototipo. En producción, el costo 
 consultadas en diciembre de 2026, un informe de 10.000 tokens de entrada y 2.500 de salida consume
 unas 490 neuronas, es decir, cerca de 0,005 dólares. La cuota gratuita cubre unos 20 informes al día y
 es **por cuenta**: si Beetle asume la inferencia de todos sus clientes, la comparten. El costo real por
-informe debe medirse en el piloto, porque los tokens de razonamiento también se cobran.
+informe debe medirse durante la operación continua, porque los tokens de razonamiento también se cobran.
 
 ### 10.3 Infraestructura
 
@@ -828,8 +852,8 @@ Abre tu sitio en el navegador. Debe cargar normalmente.
 ### 14.1 Qué es
 
 > **Estado:** implementado y probado sobre una unidad de prueba (simulación, corrección real y aborto
-> forzado), con modelo simulado. En la práctica se conserva tal como está y permanece desactivado en el
-> piloto. Los costos de esta sección son proyecciones de agosto de 2026.
+> forzado), con modelo simulado. En la práctica se conserva tal como está y permanece desactivado
+> durante la validación. Los costos de esta sección son proyecciones de agosto de 2026.
 
 Es el componente del alcance del producto donde Doctor J/K no solo diagnostica y propone, sino que **ejecuta la corrección** — siempre bajo las salvaguardas obligatorias de la sección 14.5. No es una fase experimental: es un diferenciador comercial central (ver sección 23). El objetivo de negocio es claro: que un incidente a las 3am se resuelva sin despertar a nadie, reduciendo el MTTR a menos de 2 minutos y manteniendo los nines de disponibilidad del servicio.
 
@@ -1051,7 +1075,7 @@ antes de ejecutar cada escenario. La práctica añade 3 escenarios nuevos × 3 c
 para ajustar el agente y se reportan aparte: sin ellos no se sabría si el agente mejoró o solo aprendió
 los 9 casos conocidos.
 
-**Prueba de comprensibilidad:** 5 informes a 3–5 personas que no son administradores de sistemas. ¿Entendieron qué pasó? ¿Podrían seguir los pasos?
+**Prueba de comprensibilidad:** 5 informes a 5 personas que no son administradores de sistemas; la meta es que al menos 4 expliquen bien qué ocurrió y qué deben hacer. ¿Entendieron qué pasó? ¿Podrían seguir los pasos?
 
 ---
 
@@ -1088,9 +1112,11 @@ Los logs contienen IPs, rutas internas y a veces credenciales. Versiones anterio
 | Riesgo | Probabilidad | Impacto | Mitigación |
 |---|---|---|---|
 | La causa raíz no llega al 80% | Media | Alto | Los fallos están localizados (sección 16). Si no se alcanza, se entrega la medición real con el análisis de lo pendiente |
-| No se consigue empresa para el piloto | Media | Alto | Buscarla desde la semana 2. Si en la semana 8 no hay ninguna confirmada, el piloto se hace en servidores propios en uso y se declara como limitación |
-| Fuga de datos del cliente en el piloto | Baja | Alto | Autorización escrita, sanitización y Modo 1. El sanitizador no es infalible y la autorización debe decirlo |
-| Falsos positivos excesivos | Baja | Alto | 0 en 15 casos negativos y en 18 días de operación continua. Se vigila en el piloto |
+| Durante la operación continua no ocurre ninguna falla espontánea | Alta | Medio | Provocar al menos una falla por semana y reportarla aparte de las espontáneas |
+| La validación en un servidor propio no representa a un cliente | Alta | Medio | Declararlo como limitación. Si una empresa se interesa, se suma con autorización escrita, sin que los resultados dependan de ella |
+| El tiempo no alcanza, porque la práctica coincide con otras obligaciones académicas | Media | Alto | Alcance reducido desde el inicio y orden de recorte definido (sección 20) |
+| Fuga de datos sensibles hacia el proveedor del modelo | Baja | Alto | Sanitización, Modo 1 y una aplicación sin datos personales de terceros en el servidor de validación. El sanitizador no es infalible |
+| Falsos positivos excesivos | Baja | Alto | 0 en 15 casos negativos y en 18 días de operación continua del prototipo. Se vigila en las 4 semanas de la práctica |
 | Modelo alucina causas o comandos | Media | Alto | Niveles de confianza, sección "Descartado", lista blanca, auditoría |
 | Guías incomprensibles | Media | Alto | Prueba de comprensibilidad, iteración del prompt |
 | Proveedor de LLM cambia límites | Media | Medio | 2 backends intercambiables (antes 3 con Ollama; mitigación más débil sin respaldo local) |
@@ -1117,16 +1143,17 @@ Esto **no** cuenta como resultado de la práctica.
 - Ampliar lo que captura el recolector y ajustar el prompt para llevar la causa raíz al 80%
 - Medir con las 42 corridas originales y 9 nuevas
 - Empaquetar el producto y escribir los manuales de instalación y uso
-- Piloto de 4 semanas en Modo 1, en al menos dos servidores en operación
+- Operación continua de 4 semanas en Modo 1, en un servidor propio con una aplicación en uso
 - Prueba de comprensibilidad con 5 personas no especialistas
-- 10 entrevistas, costo por cliente, precio y modelo de negocio
+- Análisis de la encuesta, 5 entrevistas, costo por cliente, precio y modelo de negocio
 
 ### Fuera del alcance de la práctica
 
-- Ampliar los Modos 2 y 3, o activarlos en servidores de terceros
+- Ampliar los Modos 2 y 3, o activarlos durante la validación
+- Piloto en empresas: es deseable, pero no es un compromiso
 - Dupla planificador/ejecutor (sección 14.6)
 - Panel web con historial, notificaciones por correo o Telegram
-- Control de licencias, cobro y constitución legal de la empresa
+- Control de licencias, cobro, constitución legal de la empresa y proyecciones financieras a varios años
 - Distribuciones sin systemd, Windows e incidentes de red
 - Correlación entre múltiples servidores
 - Modo de modelo local (Ollama), descartado desde la v4.0
@@ -1136,23 +1163,23 @@ Esto **no** cuenta como resultado de la práctica.
 ## 20. Cronograma
 
 Plan de 16 semanas de la práctica. Los objetivos son los del anteproyecto: (1) precisión, (2)
-empaquetado, (3) piloto, (4) modelo de negocio.
+empaquetado, (3) validación, (4) modelo de negocio.
 
 | Semanas | Actividad | Objetivo |
 |---|---|---|
-| 1–2 | Montar el entorno, repetir la medición inicial y corregir el criterio de detección de la fuga de memoria | 1 |
-| 2–9 | Entrevistar empresas y acordar el piloto por escrito | 3 y 4 |
+| 1–2 | Montar el servidor, repetir la medición inicial y corregir el criterio de detección de la fuga de memoria | 1 |
 | 3–6 | Mejorar el recolector y el prompt; definir los 3 escenarios reservados | 1 |
 | 7–8 | Medir la versión mejorada: 51 corridas | 1 |
 | 7–9 | Preparar el paquete y los manuales; probarlos con una persona externa | 2 |
-| 10–13 | Ejecutar el piloto y corregir los hallazgos | 3 |
-| 10–14 | Definir costos, precio y modelo de negocio | 4 |
-| 11–13 | Prueba de comprensibilidad | 3 |
+| 8–12 | Entrevistar a 5 responsables de tecnología | 4 |
+| 10–13 | Operar el agente de forma continua y corregir los hallazgos | 3 |
+| 11–12 | Prueba de comprensibilidad | 3 |
+| 13–14 | Definir costos, precio y modelo de negocio | 4 |
 | 14–16 | Publicar la versión 1.0 y elaborar el informe final | Todos |
 
-El punto de control es la semana 8: ahí se sabe si la precisión permite salir a piloto. Si el plan se
-atrasa, primero se recorta el número de servidores del piloto y después el de entrevistas. La medición
-no se recorta, porque es lo que demuestra el resultado.
+El punto de control es la semana 8: ahí se sabe si la precisión mejoró lo suficiente para dejar el
+agente en operación continua. Si el plan se atrasa, primero se recorta el número de entrevistas y
+después el de semanas de operación. La medición no se recorta, porque es lo que demuestra el resultado.
 
 El cronograma de 10 semanas del prototipo quedó en [`doctor-jk-roadmap.md`](doctor-jk-roadmap.md).
 
@@ -1222,11 +1249,11 @@ Cambias una variable de entorno y el agente funciona con otro proveedor. Por eso
 
 ### Naturaleza del producto
 
-Doctor J/K es código cerrado y propietario. Se distribuye como paquete instalable o imagen Docker, no como código fuente. La propiedad intelectual pertenece a Beetle.
+Doctor J/K es código cerrado y propietario. Se distribuye como paquete instalable o imagen Docker, no como código fuente. Como Beetle no está constituida, no puede ser titular del software: la titularidad se define entre sus autores.
 
 **Pendiente antes de la práctica:** el prototipo lo escribieron dos personas y en el repositorio no
-consta un acuerdo que defina la titularidad ni que autorice a uno de los autores a continuarlo como
-emprendimiento propio. Ese acuerdo debe quedar por escrito.
+consta un acuerdo que defina la titularidad ni que autorice a uno de los autores a continuarlo en su
+práctica. Ese acuerdo debe quedar por escrito.
 
 ### El acceso al LLM es parte del servicio
 
@@ -1235,7 +1262,7 @@ El cliente no necesita cuenta propia de Cloudflare ni gestionar tokens de API. B
 ### Modelo de precio
 
 - Prueba gratuita: hasta 5 servidores durante 30 días, funcionalidad completa
-- Después del periodo de prueba: modelo de pago por servidor/mes. **El valor no está definido**: se fija en la práctica, a partir de las entrevistas y del costo por cliente
+- Después del periodo de prueba: suscripción anual de **650.000 pesos por hasta 10 servidores**. Es un valor preliminar, estimado a partir de la encuesta (sección 3.4): equivale a unos 5.400 pesos por servidor al mes si se usan los 10, dentro del rango que aceptó el 66 % de las respuestas. La práctica lo confirma o lo corrige con las entrevistas y el costo por cliente
 
 Se rechaza explícitamente el modelo de precio por incidente: penaliza a quien más problemas tiene, que es justamente quien más necesita la herramienta.
 

@@ -8,10 +8,9 @@ diferencia sin resolver.
 
 ```
 docs/
-├── autogestion/                     # entregables de la práctica de autogestión 2027-1
-│   ├── anteproyecto-autogestion.docx
-│   └── carta-aceptacion-practica.docx
-├── doctor-jk-proyecto.md            # documento maestro (v5.0)
+├── autogestion/                     # anteproyecto de la práctica de autogestión 2027-1
+│   └── anteproyecto-autogestion.docx
+├── doctor-jk-proyecto.md            # documento maestro (v5.1)
 ├── doctor-jk-roadmap.md             # fases del prototipo (v4.0, cerrado)
 ├── doctor-jk-tareas.md              # 56 tareas del prototipo (v4.0, cerrado)
 ├── plan-finalizacion-mvp.md          # auditoría vigente y plan hasta v0.1.0
@@ -27,9 +26,9 @@ docs/
 
 | Documento | Contenido |
 |---|---|
-| [autogestion/](autogestion/) | Anteproyecto (4 páginas, con la estructura de los lineamientos) y carta de aceptación. Los campos en amarillo están por completar. **No subir al repositorio las versiones con código estudiantil o documento de identidad** |
+| [autogestion/](autogestion/) | Anteproyecto (4 páginas, con la estructura de los lineamientos). Los campos en amarillo están por completar. **No subir al repositorio la versión con código estudiantil** |
 | [arquitectura.md](arquitectura.md) | Contratos entre módulos, privacidad, modos, salvaguardas y formato del plan del Modo 3 |
-| [doctor-jk-proyecto.md](doctor-jk-proyecto.md) | v5.0. Ikigai, problema, solución, arquitectura, stack, costos, prompt, remediador, escenarios, métricas, riesgos, modelo de producto |
+| [doctor-jk-proyecto.md](doctor-jk-proyecto.md) | v5.1. Ikigai, problema, solución, arquitectura, stack, costos, prompt, remediador, escenarios, métricas, riesgos, modelo de producto |
 | [doctor-jk-roadmap.md](doctor-jk-roadmap.md) | Histórico: las 10 fases del prototipo, con su duración y su lista de recorte |
 | [doctor-jk-tareas.md](doctor-jk-tareas.md) | Histórico: issues #166–#221 del prototipo, cada una con qué hacer, por qué importa y criterio de avance |
 | [plan-finalizacion-mvp.md](plan-finalizacion-mvp.md) | Estado verificado de ramas, código, VPS e issues; orden de commits, PR, merges, pruebas y gates hasta v0.1.0 |
