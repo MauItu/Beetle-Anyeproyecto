@@ -2,7 +2,23 @@
 
 **Diagnosticador experto de servidores con inteligencia artificial**
 
-Documento de proyecto — versión 4.0
+Documento de proyecto — versión 5.0 (práctica de autogestión 2027-1)
+
+> **Qué es esta versión.** La v4.0 describía un prototipo de 10 semanas hecho en equipo. La v5.0
+> parte de ese prototipo ya construido y medido, y describe su continuación como práctica de
+> autogestión de 16 semanas. El documento que se entrega a la universidad es
+> [`autogestion/anteproyecto-autogestion.docx`](autogestion/anteproyecto-autogestion.docx); este es
+> el respaldo técnico y de producto.
+
+| Qué cambió frente a la v4.0 | Sección |
+|---|---|
+| El prototipo pasa a ser línea base, con sus resultados medidos | 11, 16 |
+| El alcance es la práctica individual: precisión, empaquetado, piloto y modelo de negocio | 19, 20 |
+| El Modo 3 está implementado; en la práctica no se amplía ni se activa en servidores de terceros | 4, 14, 19 |
+| La competencia incluye asistentes con IA, no solo herramientas de alerta | 3.2, 22 |
+| Los tiempos son los medidos, no los proyectados | 1, 6.2 |
+| Costos corregidos: Kimi K2.6 y DeepSeek ya no son gratis en Cloudflare | 10, 14.3, 21 |
+| El VPS de Oracle ya no existe; hace falta un entorno nuevo | 8, 9, 18 |
 
 ---
 
@@ -29,7 +45,7 @@ Documento de proyecto — versión 4.0
 16. [Cómo se mide el éxito](#16-cómo-se-mide-el-éxito)
 17. [Decisiones de diseño y su justificación](#17-decisiones-de-diseño-y-su-justificación)
 18. [Riesgos](#18-riesgos)
-19. [Alcance del prototipo](#19-alcance-del-prototipo)
+19. [Alcance](#19-alcance)
 20. [Cronograma](#20-cronograma)
 21. [Comparativa de modelos de IA](#21-comparativa-de-modelos-de-ia)
 22. [Preguntas frecuentes sobre el proyecto](#22-preguntas-frecuentes-sobre-el-proyecto)
@@ -47,15 +63,15 @@ Entender por qué se rompen las cosas. Cada incidente de servidor es un rompecab
 
 ### En lo que somos buenos
 
-Somos ingenieros de sistemas. Sabemos leer logs, diagnosticar servicios, navegar la terminal y diseñar la detección. La combinación de conocimiento en infraestructura con la capacidad de integrar un LLM como herramienta de redacción es exactamente donde nuestras habilidades encajan.
+Nuestra formación es en ingeniería de sistemas. Sabemos leer logs, diagnosticar servicios, navegar la terminal y diseñar la detección. La combinación de conocimiento en infraestructura con la capacidad de integrar un LLM como herramienta de redacción es exactamente donde nuestras habilidades encajan.
 
 ### Lo que el mundo necesita
 
-Cuando un servidor falla a las 3 de la mañana, el tiempo que tarda un ingeniero en despertarse, conectarse, entender qué pasó y resolverlo es tiempo de servicio caído. Cada minuto de caída cuesta dinero, reputación y confianza. Las herramientas de monitoreo actuales encienden alarmas y muestran gráficas, pero asumen que quien las recibe ya sabe interpretarlas y ya sabe qué hacer. Doctor J/K cierra esa brecha: reduce el tiempo de diagnóstico de 45 minutos a 90 segundos y, en su modo avanzado, ejecuta la corrección sin intervención humana.
+Cuando un servidor falla a las 3 de la mañana, el tiempo que tarda un ingeniero en despertarse, conectarse, entender qué pasó y resolverlo es tiempo de servicio caído. Cada minuto de caída cuesta dinero, reputación y confianza. Las herramientas de monitoreo actuales encienden alarmas y muestran gráficas, pero asumen que quien las recibe ya sabe interpretarlas y ya sabe qué hacer. Doctor J/K busca cerrar esa brecha: entrega un informe en unos dos minutos (mediana medida de 115 segundos, sección 16) y, en su modo avanzado, ejecuta la corrección sin intervención humana.
 
 ### Por lo que el mundo pagaría
 
-Un ingeniero de sistemas senior cobra entre $40 y $150 por hora por diagnosticar un incidente. Doctor J/K entrega el equivalente funcional de esa consulta — diagnóstico con causa raíz, explicación y pasos de remediación — por centavos de dólar o gratis. Para empresas, la propuesta es más directa: mejorar o mantener los nines de disponibilidad del servicio reduciendo el MTTR (Mean Time To Recovery) sin agregar headcount.
+Un ingeniero de sistemas senior cobra entre $40 y $150 por hora por diagnosticar un incidente. Doctor J/K aspira a entregar el equivalente funcional de esa consulta — diagnóstico con causa raíz, explicación y pasos de remediación — por menos de un centavo de dólar de inferencia. Todavía no lo logra: la causa raíz es correcta en el 41 % de los casos (sección 16) y llevarla al 80 % es el primer objetivo de la práctica. La tarifa por hora es una estimación del equipo, sin fuente verificada. Para empresas, la propuesta es más directa: mejorar o mantener los nines de disponibilidad del servicio reduciendo el MTTR (Mean Time To Recovery) sin agregar headcount.
 
 ### El cruce
 
@@ -97,7 +113,7 @@ Perfil:
 - Equipo de infraestructura de 1–3 personas (a veces cero dedicadas — el CTO o fundador técnico es quien apaga los incendios)
 - 3–10 servidores Linux (Ubuntu/Debian), típicamente VPS de terceros: DigitalOcean, Hetzner, Linode, o instancias en AWS/Azure/GCP. "Servidor" significa cualquier instancia Linux que requiera vigilancia, sea física o virtual
 - Verticales: SaaS, edtech, e-commerce propio
-- Mercados: LATAM, Europa del Sur, Sudeste Asiático — donde herramientas enterprise como Datadog ($2,000+/mes) son desproporcionadas frente al presupuesto local
+- Mercados: LATAM, Europa del Sur, Sudeste Asiático — donde una plataforma de observabilidad completa resulta desproporcionada frente al presupuesto local
 - Sin rotación formal de guardia: "el que esté despierto responde"
 - Monitoreo existente parcial (Grafana a medias, alertas sin terminar de configurar)
 - Presupuesto de herramientas de infraestructura: $0–200/mes
@@ -142,7 +158,7 @@ Un segmento queda deliberadamente fuera de alcance: empresas medianas (50–500 
 | Agente instalado localmente, no servicio remoto | Con 3–10 servidores no hace falta orquestación central |
 | Informes en `.md` en disco, sin base de datos | Mateo lee el informe y actúa; no necesita historial consultable |
 | Instalación en menos de 15 minutos | Su restricción real es tiempo, no dinero |
-| Kimi K2.6 vía Cloudflare | Costo de inferencia cercano a cero, asumido por Beetle |
+| gpt-oss-120b vía Cloudflare | Costo de inferencia cercano a cero, asumido por Beetle |
 | Modo 1 (solo diagnostica) por defecto | Necesita confiar antes de permitir que el agente actúe |
 | Sanitización antes del envío | Sus logs contienen IPs internas, rutas y a veces credenciales |
 
@@ -167,18 +183,31 @@ Correlacionar todo eso mentalmente, identificar la causa raíz y decidir la secu
 
 ### 3.2 La brecha entre diagnóstico y corrección
 
-Las herramientas actuales viven en uno de dos extremos:
+Las herramientas actuales se agrupan así:
 
-| Extremo | Ejemplo | Problema |
+| Tipo | Ejemplo | Problema para este cliente |
 |---|---|---|
-| Solo alerta | Datadog, Grafana, Zabbix | Te dice *qué* está mal, asume que sabes *qué hacer* |
+| Solo alerta | Grafana autoalojado, Zabbix | Te dice *qué* está mal, asume que sabes *qué hacer* |
 | Auto-remediación ciega | Scripts de auto-healing | Arregla sin explicar, peligroso si se equivoca, no auditable |
+| Asistente de investigación con IA | Datadog Bits Investigation, HolmesGPT | Investiga la causa, pero sobre una plataforma o fuentes de datos que el cliente ya debe tener montadas |
 
-Doctor J/K ocupa el punto medio: explica qué pasó, propone la solución paso a paso, y opcionalmente la ejecuta — dejando registro completo de cada acción.
+Doctor J/K explica qué pasó, propone la solución paso a paso y opcionalmente la ejecuta, dejando registro completo de cada acción.
+
+La tercera fila es competencia directa y la v4.0 no la mencionaba. [Datadog](https://www.datadoghq.com/blog/bits-investigations-cost-speed-accuracy/)
+publica un costo promedio de 2,50 dólares y unos 2 minutos por investigación (diciembre de 2026);
+[HolmesGPT](https://github.com/HolmesGPT/holmesgpt) es de código abierto y también funciona en máquinas virtuales. "Diagnosticar con
+IA" dejó de ser un diferenciador por sí solo. Lo que distingue a Doctor J/K es que se instala en el
+servidor sin exigir otra plataforma, escribe en español para quien no es especialista y cuesta menos
+de un centavo de dólar por informe.
 
 ### 3.3 El costo del tiempo muerto
 
 Para una empresa con un SLA de 99.9%, el presupuesto de caída es de 8.7 horas al año. Cada incidente que tarda 45 minutos en resolverse consume el 8.6% de ese presupuesto. Si Doctor J/K reduce ese tiempo a 2 minutos (en modo automático), el mismo incidente consume el 0.4% — una mejora de 20x en consumo de presupuesto de disponibilidad.
+
+> Los 45 minutos que usa este documento son un supuesto del equipo, no una medición. Como referencia
+> externa, [New Relic (2026)](https://newrelic.com/press-release/20260922) reporta en promedio 41 minutos para detectar y 54 para resolver una
+> interrupción de alto impacto, en una encuesta a 2.575 profesionales de 24 países. El piloto de la
+> práctica es la oportunidad de medirlo con el cliente objetivo.
 
 ---
 
@@ -188,7 +217,7 @@ Doctor J/K opera en tres modos, cada uno construido encima del anterior:
 
 ### Modo 1 — Diagnosticador (el núcleo)
 
-El agente vigila el servidor en silencio. Cuando algo se rompe, junta toda la evidencia, se la manda a un modelo de IA (Kimi K2.6, vía internet), y genera un informe con dos partes:
+El agente vigila el servidor en silencio. Cuando algo se rompe, junta toda la evidencia, se la manda a un modelo de IA (gpt-oss-120b, vía internet), y genera un informe con dos partes:
 
 - **Diagnóstico:** qué pasó, por qué, en qué orden, escrito para que lo entienda cualquier persona
 - **Guía:** los comandos exactos para resolverlo, numerados, con explicación de qué hace cada uno y qué esperar
@@ -201,7 +230,7 @@ Además del informe, el agente identifica el *tipo* de incidente y ejecuta un sc
 
 ### Modo 3 — Remediador Automático
 
-El modelo no solo diagnostica sino que genera un plan de corrección específico para ese incidente particular, y el agente lo ejecuta paso a paso con validación. Más flexible que el Modo 2 (cubre incidentes que no tienen script preescrito) pero requiere más salvaguardas. Es diferenciador comercial central del producto, no una fase experimental — su alcance obligatorio y sus salvaguardas se detallan en la sección 14.
+El modelo no solo diagnostica sino que genera un plan de corrección específico para ese incidente particular, y el agente lo ejecuta paso a paso con validación. Más flexible que el Modo 2 (cubre incidentes que no tienen script preescrito) pero requiere más salvaguardas. Es un diferenciador del producto y ya está implementado con sus cinco salvaguardas (sección 14). Durante la práctica no se amplía ni se activa en servidores de terceros: antes de dejar que el agente corrija, su diagnóstico tiene que ser confiable.
 
 ```
 Vigilancia  →  Detección  →  Recolección  →  Diagnóstico  →  Corrección
@@ -345,20 +374,21 @@ DOCTORJK_LLM_API_KEY=...
 
 ### 6.2 Flujo temporal de un incidente
 
-| t | Evento |
+Tiempos medidos en las corridas de octubre de 2026 con el modelo real (sección 16):
+
+| t aproximado | Evento |
 |---|---|
 | 00:00 | Un servicio pasa a `failed` |
-| 00:30 | Monitor detecta el cambio, marca candidato |
-| 01:00 | Sigue en `failed` — el detector confirma incidente |
-| 01:01 | Recolector ejecuta comandos, arma evidencia (~10k tokens) |
-| 01:02 | Sanitizador enmascara IPs, credenciales y rutas antes del envío |
-| 01:03 | Cliente LLM hace POST al proveedor |
-| 01:12 | Respuesta recibida (~2.5k tokens de diagnóstico + guía) |
-| 01:13 | Informe escrito en disco |
-| 01:14 | Remediador ejecuta corrección (si está habilitado) |
-| 01:45 | Verificación post-corrección completada |
+| 00:01–00:10 | El monitor detecta el cambio y lo marca como candidato |
+| 00:31–00:43 | Sigue fallando un ciclo después: el detector confirma el incidente |
+| +60 s | Se cierra la ventana de evidencia (+1 min) y el recolector ejecuta los comandos |
+| +1 s | El sanitizador enmascara IPs, credenciales y rutas antes del envío |
+| +10–80 s | El modelo responde y el informe queda en disco |
+| Después | El remediador ejecuta y verifica la corrección, si está habilitado |
 
-Del fallo al informe: menos de 90 segundos. Del fallo a la corrección verificada: menos de 2 minutos.
+Del fallo al informe: mediana de 115 segundos, con un rango de 103 a 184. No hay margen frente a la
+meta de 120 segundos porque la mitad del tiempo es la ventana de +1 minuto. El tiempo total hasta la
+corrección verificada solo se midió con un modelo simulado.
 
 ---
 
@@ -397,7 +427,7 @@ Todo con herramientas del sistema, sin dependencias:
 
 | Proveedor | Modelo | Endpoint | Costo |
 |---|---|---|---|
-| Cloudflare Workers AI | gpt-oss-120b | `/accounts/{id}/ai/v1/chat/completions` | Gratis |
+| Cloudflare Workers AI | gpt-oss-120b | `/accounts/{id}/ai/v1/chat/completions` | Gratis hasta 10.000 neuronas/día, unos 20 informes (sección 10) |
 | DeepSeek | V4 Flash | `api.deepseek.com/v1` | ~$1.16 por 6 meses |
 
 Los dos hablan formato OpenAI-compatible. Cambiar de proveedor = cambiar 3 variables de entorno.
@@ -429,8 +459,8 @@ Los dos hablan formato OpenAI-compatible. Cambiar de proveedor = cambiar 3 varia
 | Servicio | Para qué | Costo |
 |---|---|---|
 | **GitHub** | Código fuente del proyecto | $0 |
-| **Cloudflare** | Token para consumir Kimi K2.6 vía Workers AI | $0 |
-| **Oracle Cloud** | VPS de desarrollo y pruebas con IP pública (propiedad de Brian) | $0 |
+| **Cloudflare** | Token para consumir gpt-oss-120b vía Workers AI | $0 |
+| **Proveedor de VPS** | Servidor de desarrollo y pruebas con IP pública. El de Oracle se dio de baja el 2026-11-24: hay que crear uno nuevo | $0 en Oracle Always Free, si hay cupo |
 | **DeepSeek** (opcional) | Token de respaldo, recarga mínima | ~$1 |
 
 ### 8.2 Setup de Cloudflare (una sola vez, 10 minutos)
@@ -443,11 +473,10 @@ Los dos hablan formato OpenAI-compatible. Cambiar de proveedor = cambiar 3 varia
 
 ### 8.3 Entorno de desarrollo
 
-**Entorno de desarrollo (VPS compartido):**
+**Entorno de desarrollo (por recrear en la semana 1 de la práctica):**
 
-- VPS Oracle Always Free (ARM Ampere A1) — propiedad de Brian
-- Ubuntu Server 24.04 LTS (ARM64)
-- Acceso SSH para todos los miembros del equipo que necesiten operar en el servidor
+- VPS propio del estudiante. Para comparar con la línea base conviene repetir la configuración original: ARM, Ubuntu Server 24.04 LTS
+- Acceso SSH solo con llave
 - Snapshot de la instancia limpia antes de instalar carga (para restaurar después de pruebas destructivas)
 
 **VPS preparado con carga realista:**
@@ -505,8 +534,8 @@ doctor-jk/
 
 | Pieza | Ubicación | Costo |
 |---|---|---|
-| Código fuente | GitHub (repositorio privado) | $0 |
-| Desarrollo y pruebas destructivas | VPS Oracle Always Free (Brian) | $0 |
+| Código fuente | GitHub. Este repositorio es **público** a diciembre de 2026, lo que contradice la sección 23 | $0 |
+| Desarrollo y pruebas destructivas | VPS nuevo, por crear | $0 a unos pocos dólares al mes |
 | Agente en operación | Instalado en el servidor vigilado | $0 |
 | Modelo de IA (gpt-oss-120b) | Servidores de Cloudflare — petición HTTP | $0 |
 | Informes | Disco local del servidor vigilado | $0 |
@@ -537,8 +566,14 @@ Estas cifras corresponden al desarrollo del prototipo. En producción, el costo 
 
 | Proveedor | Precio in/out por 1M | Costo total |
 |---|---|---|
-| Cloudflare Workers AI (gpt-oss-120b) | Gratis | **$0** |
-| DeepSeek V4 Flash | $0.14 / $0.28 | **$1.16** |
+| Cloudflare Workers AI (gpt-oss-120b) | Gratis hasta 10.000 neuronas/día; después $0.35 / $0.75 | **$0** en desarrollo |
+| DeepSeek V4 Flash (API directa) | $0.14 / $0.28 (agosto de 2026) | **$1.16** |
+
+**Costo unitario para el modelo de negocio.** Con las [tarifas de Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+consultadas en diciembre de 2026, un informe de 10.000 tokens de entrada y 2.500 de salida consume
+unas 490 neuronas, es decir, cerca de 0,005 dólares. La cuota gratuita cubre unos 20 informes al día y
+es **por cuenta**: si Beetle asume la inferencia de todos sus clientes, la comparten. El costo real por
+informe debe medirse en el piloto, porque los tokens de razonamiento también se cobran.
 
 ### 10.3 Infraestructura
 
@@ -549,17 +584,30 @@ Estas cifras corresponden al desarrollo del prototipo. En producción, el costo 
 
 ### 10.4 Costo total del proyecto (6 meses)
 
-**Entre $0 y €4/mes.** No requiere GPU, no requiere servidor dedicado, no requiere descargar ningún modelo.
+**Entre $0 y €4/mes** en la estimación de agosto de 2026. No requiere GPU, no requiere servidor dedicado, no requiere descargar ningún modelo.
 
 ### 10.5 Por qué no se corre el modelo en tu propia máquina
 
 gpt-oss-120b es un modelo de 120B parámetros: necesita una GPU de datacenter con ~80 GB de VRAM (ej. un H100) para correr con buen rendimiento. Consumirlo por API cuesta $0 (Cloudflare) por todo el proyecto. No es una cuestión de configuración — es una cuestión de física de memoria.
 
-Esto es aún más marcado con Kimi K2.6, el modelo elegido como planificador de la dupla final (§14.6): ~1 billón de parámetros, ~1 TB de VRAM (8 a 16 GPUs de datacenter, $23–46 por hora o ~$25.000 al mes de auto-hospedarlo). Por eso ambos modelos se consumen siempre por API, nunca localmente.
+Esto es aún más marcado con Kimi K2.6, el modelo previsto como planificador de la dupla (§14.6): ~1 billón de parámetros, ~1 TB de VRAM (8 a 16 GPUs de datacenter, $23–46 por hora o ~$25.000 al mes de auto-hospedarlo). Por eso ambos modelos se consumen siempre por API, nunca localmente.
 
 ---
 
 ## 11. Paso a paso de implementación
+
+Estas son las fases del prototipo (agosto a noviembre de 2026). Se conservan como registro de la línea
+base; el plan de la práctica está en la sección 20.
+
+| Fase | Estado al cierre (2026-11-24) |
+|---|---|
+| 0 a 4 — Entorno, monitor, detector, recolector, cliente LLM | Completas. El entorno se dio de baja |
+| 5 — Prompt | Versión 1 en uso. La causa raíz no alcanza la meta |
+| 6 — Persistencia y servicio | Completa. Instalación medida en 14,3 s |
+| 7 — Modo 2, scripts | Completa. 4 de 4 correcciones reales, con modelo simulado |
+| 8 — Escenarios y medición | Completa: 42 de 42 corridas con modelo real |
+| 9 — Modo 3 | Implementado con las 5 salvaguardas. Falta la prueba de comprensibilidad |
+| 10 — Documentación y entrega | Arquitectura y README listos. Falta el empaquetado |
 
 ### Fase 0 — Preparación (2 días)
 
@@ -716,7 +764,7 @@ Escenario: cascada (disco lleno → Postgres muere → app da 500):
 
 ```markdown
 # Informe de incidente — servidor app-prod-01
-Fecha: 2026-08-04 23:47 | Confianza: ALTA
+Fecha: 2026-08-23 23:47 | Confianza: ALTA
 
 ---
 
@@ -779,6 +827,10 @@ Abre tu sitio en el navegador. Debe cargar normalmente.
 
 ### 14.1 Qué es
 
+> **Estado:** implementado y probado sobre una unidad de prueba (simulación, corrección real y aborto
+> forzado), con modelo simulado. En la práctica se conserva tal como está y permanece desactivado en el
+> piloto. Los costos de esta sección son proyecciones de agosto de 2026.
+
 Es el componente del alcance del producto donde Doctor J/K no solo diagnostica y propone, sino que **ejecuta la corrección** — siempre bajo las salvaguardas obligatorias de la sección 14.5. No es una fase experimental: es un diferenciador comercial central (ver sección 23). El objetivo de negocio es claro: que un incidente a las 3am se resuelva sin despertar a nadie, reduciendo el MTTR a menos de 2 minutos y manteniendo los nines de disponibilidad del servicio.
 
 ### 14.2 Por qué importa
@@ -791,6 +843,11 @@ Es el componente del alcance del producto donde Doctor J/K no solo diagnostica y
 | Desgaste del equipo | Alto — rotación de guardia, burnout | Bajo — solo escalan los casos que el agente no resuelve |
 
 ### 14.3 Dos opciones de implementación
+
+> **Precios desactualizados.** Las tablas de esta sección suponen que Kimi K2.6 es gratis en
+> Cloudflare. A diciembre de 2026 Cloudflare exige facturación para Kimi K2.6 y DeepSeek V4 Flash;
+> gpt-oss-120b, el modelo que usa el prototipo, sigue dentro de la cuota gratuita. Hay que recalcular
+> antes de elegir la dupla.
 
 #### Opción A — Modelo único (un solo modelo hace todo)
 
@@ -905,8 +962,13 @@ Sin importar qué opción se elija:
 - **Lista blanca de comandos:** solo se ejecutan patrones validados (reiniciar servicio, borrar logs en rutas específicas, liberar espacio en directorios predefinidos). Nunca comandos genéricos generados libremente.
 - **Modo `--dry-run`:** muestra qué haría sin ejecutar. Obligatorio durante desarrollo y demo.
 - **Logging de auditoría:** cada comando ejecutado, su resultado, y la decisión del modelo quedan en el informe final.
+- **Aborto automático:** si cualquier paso produce un resultado inesperado, el remediador se detiene y escala (notifica, deja el informe, no sigue).
+- **Flag explícito:** el remediador solo se activa con `--auto-fix` o configuración explícita. Por defecto, Doctor J/K solo diagnostica.
 
 ### 14.6 Decisión confirmada para el cierre del proyecto (2026-08-17)
+
+> No se ejecutó: el prototipo cerró con gpt-oss-120b como modelo único y la dupla queda fuera de la
+> práctica.
 
 Durante el desarrollo (fases 0–9) el motor único de diagnóstico es **gpt-oss-120b** vía Cloudflare Workers AI (ver §5.4, §7.3): gratis y consume menos neuronas de Workers AI que Kimi K2.6, lo que deja margen para iterar y probar sin preocuparse por la cuota.
 
@@ -918,8 +980,6 @@ Si al cerrar el proyecto se adopta la Opción B (dupla planificador/ejecutor, ta
 | Ejecutor | **Qwen3-30B-A3B** |
 
 El costo de esta dupla (suscripción de $5) lo cubre personalmente MauItu, y solo durante el último mes del proyecto — no forma parte del presupuesto de $80 en 6 meses (sección 21). No se calcularon aún los costos por token de Qwen3-30B-A3B ni su disponibilidad exacta como proveedor; se resuelve al implementar #207/#211.
-- **Aborto automático:** si cualquier paso produce un resultado inesperado, el remediador se detiene y escala (notifica, deja el informe, no sigue).
-- **Flag explícito:** el remediador solo se activa con `--auto-fix` o configuración explícita. Por defecto, Doctor J/K solo diagnostica.
 
 ---
 
@@ -962,17 +1022,34 @@ Todas las pruebas deben correr **con tráfico de fondo**.
 
 ## 16. Cómo se mide el éxito
 
-| Métrica | Definición | Meta |
-|---|---|---|
-| Tasa de detección | Incidentes detectados / provocados | > 90% |
-| Precisión de causa raíz | Informes con causa correcta | > 80% |
-| Tasa de falsos positivos | Disparos en escenarios negativos | < 10% |
-| Tiempo a informe | Del fallo al archivo escrito | < 120 s |
-| Utilidad de la guía | Guías que resuelven el problema | > 70% |
-| Comprensibilidad | Personas no expertas que entienden | > 80% |
-| Corrección automática | Remediaciones exitosas | > 85% |
+| Métrica | Definición | Meta | Prototipo v0.1 (octubre de 2026) | Meta de la práctica |
+|---|---|---|---|---|
+| Tasa de detección | Incidentes detectados / provocados | > 90% | 27/27 (100%) (1) | Mantener > 90% |
+| Precisión de causa raíz | Informes con causa correcta | > 80% | **11/27 (41%)** | **≥ 80% (22/27)** |
+| Tasa de falsos positivos | Disparos en escenarios negativos | < 10% | 0/15 | Mantener < 10% |
+| Tiempo a informe | Del fallo al archivo escrito | < 120 s | Mediana 115 s (2) | Reportar, sin meta nueva |
+| Utilidad de la guía | Guías que resuelven el problema | > 70% | 20/27 (74%) | Mantener > 70% |
+| Comprensibilidad | Personas no expertas que entienden | > 80% | Sin medir | ≥ 4 de 5 personas |
+| Corrección automática | Remediaciones exitosas | > 85% | 5/6 (83%), con modelo simulado | Fuera de la práctica |
 
-**Protocolo:** 42 corridas controladas (9 escenarios × 3 + 5 negativos × 3), con causa raíz definida antes de ejecutar cada escenario.
+(1) Los tres casos de fuga de memoria se confirmaron a los 462–464 s, por fuera de los 5 minutos que
+fija su documento de resultado esperado. Con ese criterio estricto serían 24/27 (89%). La fuga es
+gradual y tarda en cruzar el umbral: el criterio debe contar desde el cruce, y corregirse **antes** de
+repetir la medición.
+
+(2) Sin contar la fuga de memoria, que tardó entre 537 y 549 s. El detalle está en
+[`matriz_resultados.md`](../pruebas/resultados/2026-10-18_b3/matriz_resultados.md).
+
+**Por qué falla la causa raíz.** De los 16 informes sin causa correcta, 12 son de escenarios en los que
+el recolector no captura el dato decisivo (01: la señal que mató el proceso; 03 y 06: el consumo por
+proceso; 09: el proceso dueño del puerto). Otros 3 (05) tenían el dato en la evidencia y el modelo no
+lo usó, y 1 (02) añadió una suposición sin respaldo. Si capturar esos datos bastara para corregir los
+12, el resultado sería 23/27 (85%): la meta es exigente pero alcanzable.
+
+**Protocolo:** 42 corridas controladas (9 escenarios × 3 + 5 negativos × 3), con causa raíz definida
+antes de ejecutar cada escenario. La práctica añade 3 escenarios nuevos × 3 corridas, que no se usan
+para ajustar el agente y se reportan aparte: sin ellos no se sabría si el agente mejoró o solo aprendió
+los 9 casos conocidos.
 
 **Prueba de comprensibilidad:** 5 informes a 3–5 personas que no son administradores de sistemas. ¿Entendieron qué pasó? ¿Podrían seguir los pasos?
 
@@ -1010,61 +1087,74 @@ Los logs contienen IPs, rutas internas y a veces credenciales. Versiones anterio
 
 | Riesgo | Probabilidad | Impacto | Mitigación |
 |---|---|---|---|
-| Falsos positivos excesivos | Alta | Alto | 2 semanas en el detector + casos negativos |
+| La causa raíz no llega al 80% | Media | Alto | Los fallos están localizados (sección 16). Si no se alcanza, se entrega la medición real con el análisis de lo pendiente |
+| No se consigue empresa para el piloto | Media | Alto | Buscarla desde la semana 2. Si en la semana 8 no hay ninguna confirmada, el piloto se hace en servidores propios en uso y se declara como limitación |
+| Fuga de datos del cliente en el piloto | Baja | Alto | Autorización escrita, sanitización y Modo 1. El sanitizador no es infalible y la autorización debe decirlo |
+| Falsos positivos excesivos | Baja | Alto | 0 en 15 casos negativos y en 18 días de operación continua. Se vigila en el piloto |
 | Modelo alucina causas o comandos | Media | Alto | Niveles de confianza, sección "Descartado", lista blanca, auditoría |
 | Guías incomprensibles | Media | Alto | Prueba de comprensibilidad, iteración del prompt |
 | Proveedor de LLM cambia límites | Media | Medio | 2 backends intercambiables (antes 3 con Ollama; mitigación más débil sin respaldo local) |
-| Falla la red durante demo | Media | Alto | Informes pregenerados. Ya no hay modo offline de respaldo (se eliminó el modo Ollama local) |
-| Oracle recorta free tier o reclama la instancia | Media | **Alto** | Snapshots frecuentes exportables. Si se pierde la instancia, se recrea en Oracle (cada miembro puede crear su propia cuenta free) o se migra a Hetzner CX22 (~€4/mes) |
-| Dependencia de un solo VPS compartido | Media | Alto | Si el VPS de Brian se pierde (Oracle reclama la instancia, error de configuración, cuenta comprometida), el equipo pierde el entorno de desarrollo completo. Mitigación: snapshots frecuentes (al menos antes de cada fase), y que cada miembro del equipo tenga su propia cuenta de Oracle Always Free como respaldo |
-| Cascada no se resuelve bien | Media | Medio | Se reporta como limitación si falla |
-| Modo 3 obligatorio sobrecarga la Fase 9 | Media | Alto | Incluir el Remediador Automático en el alcance obligatorio aumenta la carga de la Fase 9 y reduce el margen de maniobra si la Fase 2 (Detector) se atrasa. Se prioriza sobre extensiones opcionales (backend, panel) si hay que recortar |
+| Falla la red durante demo | Media | Alto | Informes pregenerados |
+| Se pierde el VPS de pruebas | Media | Medio | Entorno propio, con snapshot antes de cada tanda. Migrar a otro proveedor si se reclama la instancia |
+| Un competidor con más recursos cubre a las pymes | Media | Alto | Diferenciarse en instalación, idioma y costo (sección 3.2) y contrastarlo en las entrevistas |
 
 ---
 
-## 19. Alcance del prototipo
+## 19. Alcance
 
-### Dentro del alcance
+### Línea base: lo que ya hace el prototipo v0.1
 
-- Agente detectando 9 escenarios (4 básicos + 5 realistas)
-- Trigger bash en tiempo real
+- Detección de 9 escenarios (4 básicos + 5 realistas), con muestreo y trigger en tiempo real
 - Informes con diagnóstico + guía paso a paso
 - Sanitización de datos sensibles antes de cualquier envío externo
-- Remediador por scripts (Modo 2)
-- Remediador Automático con modelo (Modo 3), con las salvaguardas de la sección 14.5
-- Dos backends de LLM intercambiables
-- Batería de pruebas con métricas
-- Prueba de comprensibilidad
-- Script de instalación
+- Remediador por scripts (Modo 2) y automático (Modo 3), con las salvaguardas de la sección 14.5
+- Script de instalación y 347 pruebas automatizadas
 
-### Fuera del alcance (trabajo futuro)
+Esto **no** cuenta como resultado de la práctica.
 
-- Modo de modelo local (Ollama) — descartado para esta versión, no pendiente
-- Panel web con historial
-- Notificaciones por correo o Telegram
-- Soporte para distribuciones no systemd
-- Detección de incidentes de red
+### Dentro del alcance de la práctica
+
+- Ampliar lo que captura el recolector y ajustar el prompt para llevar la causa raíz al 80%
+- Medir con las 42 corridas originales y 9 nuevas
+- Empaquetar el producto y escribir los manuales de instalación y uso
+- Piloto de 4 semanas en Modo 1, en al menos dos servidores en operación
+- Prueba de comprensibilidad con 5 personas no especialistas
+- 10 entrevistas, costo por cliente, precio y modelo de negocio
+
+### Fuera del alcance de la práctica
+
+- Ampliar los Modos 2 y 3, o activarlos en servidores de terceros
+- Dupla planificador/ejecutor (sección 14.6)
+- Panel web con historial, notificaciones por correo o Telegram
+- Control de licencias, cobro y constitución legal de la empresa
+- Distribuciones sin systemd, Windows e incidentes de red
 - Correlación entre múltiples servidores
-- Integración con Graphify para diagnóstico de bugs de código
-- Control de licencias por API key contra backend de Beetle (ver sección 23)
+- Modo de modelo local (Ollama), descartado desde la v4.0
 
 ---
 
 ## 20. Cronograma
 
-| Semana | Trabajo |
-|---|---|
-| 1 | Fase 0 + Fase 1 — entorno, monitor y trigger bash |
-| 2–3 | Fase 2 — detector (la parte crítica) |
-| 4 | Fase 3 + Fase 4 — recolector, sanitización y cliente LLM |
-| 5 | Fase 5 — prompt (paralelizable desde semana 3) |
-| 6 | Fase 6 — persistencia y servicio systemd |
-| 7 | Fase 7 — remediador por scripts |
-| 8 | Fase 8 — escenarios de prueba y medición |
-| 9 | Fase 9 — Remediador Automático (obligatorio) + prueba de comprensibilidad |
-| 10 | Fase 10 — documentación, empaquetado y entrega |
+Plan de 16 semanas de la práctica. Los objetivos son los del anteproyecto: (1) precisión, (2)
+empaquetado, (3) piloto, (4) modelo de negocio.
 
-El detector concentra el riesgo técnico. Si se atrasa, se recorta la semana 9 — pero el Remediador Automático ya no es opcional, así que lo primero en recortarse ahí son las extensiones opcionales (backend, panel), no la 7 ni la 8. Ver riesgo de cronograma en la sección 18.
+| Semanas | Actividad | Objetivo |
+|---|---|---|
+| 1–2 | Montar el entorno, repetir la medición inicial y corregir el criterio de detección de la fuga de memoria | 1 |
+| 2–9 | Entrevistar empresas y acordar el piloto por escrito | 3 y 4 |
+| 3–6 | Mejorar el recolector y el prompt; definir los 3 escenarios reservados | 1 |
+| 7–8 | Medir la versión mejorada: 51 corridas | 1 |
+| 7–9 | Preparar el paquete y los manuales; probarlos con una persona externa | 2 |
+| 10–13 | Ejecutar el piloto y corregir los hallazgos | 3 |
+| 10–14 | Definir costos, precio y modelo de negocio | 4 |
+| 11–13 | Prueba de comprensibilidad | 3 |
+| 14–16 | Publicar la versión 1.0 y elaborar el informe final | Todos |
+
+El punto de control es la semana 8: ahí se sabe si la precisión permite salir a piloto. Si el plan se
+atrasa, primero se recorta el número de servidores del piloto y después el de entrevistas. La medición
+no se recorta, porque es lo que demuestra el resultado.
+
+El cronograma de 10 semanas del prototipo quedó en [`doctor-jk-roadmap.md`](doctor-jk-roadmap.md).
 
 ---
 
@@ -1096,17 +1186,17 @@ Ordenados del mejor al peor en calidad para Doctor J/K (lectura de logs, correla
 | 18 | **Qwen3.6 Flash** | $0.19 / $1.13 | Pago | $2.60 | Buena — útil para clasificación rápida |
 | 19 | **Llama 4 Scout** | Varía por host | **Gratis** vía Groq | **$0** | Aceptable — sigue formato pero correlaciona peor |
 
-Todos caben en el presupuesto de $80. El motor principal recomendado (Kimi K2.6 #8, gratis) tiene mejor calidad que 12 modelos de pago.
+Todos caben en el presupuesto de $80. El prototipo usa gpt-oss-120b, que no figura en esta tabla. Los precios son de agosto de 2026 y Kimi K2.6 ya no es gratis en Cloudflare: la tabla es referencia histórica y debe actualizarse antes de cambiar de modelo.
 
 ---
 
 ## 22. Preguntas frecuentes sobre el proyecto
 
 **¿No es lo mismo que Datadog o Grafana?**
-No. Ellas muestran métricas para expertos. Doctor J/K explica qué pasó y cómo resolverlo para cualquier persona. Además, son herramientas pesadas que requieren infraestructura propia — Doctor J/K es un binario que se instala en 2 minutos.
+No, aunque cada vez se acercan más: Datadog ya ofrece un asistente que investiga incidentes con IA (sección 3.2). La diferencia es el punto de partida. Ese asistente trabaja sobre una plataforma de monitoreo que el cliente debe contratar y configurar; Doctor J/K se instala directamente en el servidor, sin plataforma previa, y escribe para quien no es especialista.
 
 **¿Qué pasa si el modelo se equivoca?**
-En Modo 1 y 2, no importa: el informe se lee y se descarta; la corrección la hacen scripts probados. En Modo 3, cada comando pasa por lista blanca y validación, y el remediador aborta ante cualquier resultado inesperado.
+Importa, y por eso mejorar la precisión es el primer objetivo de la práctica: hoy acierta la causa en 11 de 27 casos. En Modo 1 y 2 el modelo no ejecuta nada, pero una persona puede seguir una guía equivocada. Los informes marcan su nivel de confianza y las causas descartadas para reducir ese riesgo. En Modo 3, cada comando pasa por lista blanca y validación, y el remediador aborta ante cualquier resultado inesperado.
 
 **¿No es solo un wrapper de un LLM?**
 El LLM es el 5% del código. El aporte está en tres capas: detección (distinguir incidente de pico normal), recolección (la evidencia correcta en la ventana correcta), y diseño del prompt (formato comprensible y accionable). Un LLM con evidencia equivocada produce un informe equivocado con mucha seguridad.
@@ -1118,10 +1208,10 @@ La evidencia sí se envía a un proveedor externo (Cloudflare o DeepSeek), pero 
 El agente es independiente por máquina — escala horizontalmente sin coordinación. La correlación entre servidores es trabajo futuro.
 
 **¿Cuánto cuesta operarlo?**
-Motor principal (Cloudflare con Kimi K2.6): $0. Fallback (DeepSeek V4 Flash): ~$0.002 por informe. Hardware: el servidor ya existe — Doctor J/K solo se instala ahí.
+Cerca de 0,005 dólares por informe con gpt-oss-120b en Cloudflare, y $0 dentro de la cuota gratuita (sección 10). Hardware: el servidor ya existe — Doctor J/K solo se instala ahí.
 
 **¿Por qué no se corre el modelo en nuestro servidor?**
-Kimi K2.6 necesita ~1 TB de memoria de video. No es un problema de configuración — es una cuestión de física. Consumirlo vía API cuesta $0; correrlo tú cuesta ~$25.000/mes. El modelo es exactamente el mismo.
+gpt-oss-120b necesita una GPU de datacenter con unos 80 GB de memoria de video. Consumirlo por API cuesta menos de un centavo de dólar por informe y el modelo es exactamente el mismo.
 
 **¿Qué pasa si Cloudflare cambia el free tier?**
 Cambias una variable de entorno y el agente funciona con otro proveedor. Por eso diseñamos el cliente con formato OpenAI-compatible desde el día uno.
@@ -1134,6 +1224,10 @@ Cambias una variable de entorno y el agente funciona con otro proveedor. Por eso
 
 Doctor J/K es código cerrado y propietario. Se distribuye como paquete instalable o imagen Docker, no como código fuente. La propiedad intelectual pertenece a Beetle.
 
+**Pendiente antes de la práctica:** el prototipo lo escribieron dos personas y en el repositorio no
+consta un acuerdo que defina la titularidad ni que autorice a uno de los autores a continuarlo como
+emprendimiento propio. Ese acuerdo debe quedar por escrito.
+
 ### El acceso al LLM es parte del servicio
 
 El cliente no necesita cuenta propia de Cloudflare ni gestionar tokens de API. Beetle provee el acceso al modelo como parte del producto. Esto simplifica radicalmente la instalación (coherente con la expectativa de <15 minutos) y elimina una barrera de adopción, pero traslada el costo de inferencia a Beetle — un costo que hoy es cercano a cero gracias a Cloudflare Workers AI, y que debe monitorearse si el free tier cambia.
@@ -1141,7 +1235,7 @@ El cliente no necesita cuenta propia de Cloudflare ni gestionar tokens de API. B
 ### Modelo de precio
 
 - Prueba gratuita: hasta 5 servidores durante 30 días, funcionalidad completa
-- Después del periodo de prueba: modelo de pago por servidor/mes
+- Después del periodo de prueba: modelo de pago por servidor/mes. **El valor no está definido**: se fija en la práctica, a partir de las entrevistas y del costo por cliente
 
 Se rechaza explícitamente el modelo de precio por incidente: penaliza a quien más problemas tiene, que es justamente quien más necesita la herramienta.
 
@@ -1161,15 +1255,15 @@ Esta tensión es un riesgo real de adopción para el buyer persona descrito en l
 
 1. Diagnóstico en lenguaje accesible, no solo alertas
 2. Remediación auditable — registro completo de qué hizo y por qué
-3. Precio accesible frente a herramientas enterprise
+3. Precio accesible y sin exigir una plataforma de monitoreo previa
 4. Instalación en menos de 15 minutos
 5. Sanitización de datos sensibles antes de cualquier envío externo
 
 ### Repositorio
 
-El repositorio de código permanece privado. Si se publica un repositorio de showcase para portafolio, contiene documentación, arquitectura, capturas e informes de ejemplo — nunca el código fuente del agente.
+El repositorio de código debe ser privado. **A diciembre de 2026 es público**: hay que cambiar su visibilidad o revisar la decisión de código cerrado. Si se publica un repositorio de showcase para portafolio, contiene documentación, arquitectura, capturas e informes de ejemplo — nunca el código fuente del agente.
 
 ---
 
 *Documento de proyecto — Beetle / Doctor J/K*
-*Versión 4.0 — Agosto 2026*
+*Versión 5.0 — Diciembre 2026*

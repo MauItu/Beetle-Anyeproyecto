@@ -30,8 +30,9 @@ y las convenciones que debe respetar.
 
 | Si vas a… | Lee |
 |---|---|
+| Ver el anteproyecto de práctica de autogestión 2027-1 | [docs/autogestion/anteproyecto-autogestion.docx](docs/autogestion/anteproyecto-autogestion.docx) |
 | Entender el proyecto completo | [docs/doctor-jk-proyecto.md](docs/doctor-jk-proyecto.md) |
-| Saber qué toca ahora | [docs/doctor-jk-roadmap.md](docs/doctor-jk-roadmap.md) y [docs/doctor-jk-tareas.md](docs/doctor-jk-tareas.md) |
+| Saber qué toca ahora | [Cronograma de la práctica](docs/doctor-jk-proyecto.md#20-cronograma) |
 | Escribir código del agente | [doctorjk/README.md](doctorjk/README.md) |
 | Iterar el prompt | [prompts/README.md](prompts/README.md) |
 | Probar y medir | [pruebas/README.md](pruebas/README.md) y [demo/README.md](demo/README.md) |
@@ -43,6 +44,12 @@ vida, espera la ventana +1 minuto, recolecta evidencia, la sanitiza, pide diagn�
 informes. Modo 2 anexa la bitácora de scripts deterministas. Modo 3 genera un plan JSON estricto,
 lo filtra por lista blanca, respeta `dry_run`/`auto_fix`, ejecuta paso a paso y aborta ante la
 primera verificación inesperada.
+
+En las 42 corridas de octubre de 2026 con el modelo real detectó los 27 incidentes provocados, sin
+falsos positivos en los 15 casos negativos, y acertó la causa raíz en 11 de 27 (41 %; la meta es
+80 %). Mejorar esa precisión es el primer objetivo de la práctica. El VPS de pruebas se dio de baja el
+2026-11-24. Detalle en la
+[matriz de resultados](pruebas/resultados/2026-10-18_b3/matriz_resultados.md).
 
 El estado de validación contra VPS se documenta en [docs/progreso-mvp.md](docs/progreso-mvp.md) y
 el diseño técnico en [docs/arquitectura.md](docs/arquitectura.md).
