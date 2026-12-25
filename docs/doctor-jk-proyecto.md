@@ -211,8 +211,8 @@ Para una empresa con un SLA de 99.9%, el presupuesto de caída es de 8.7 horas a
 
 > Los 45 minutos que usa este documento son un supuesto del equipo, no una medición. Como referencia
 > externa, [New Relic (2026)](https://newrelic.com/press-release/20260922) reporta en promedio 41 minutos para detectar y 54 para resolver una
-> interrupción de alto impacto, en una encuesta a 2.575 profesionales de 24 países. Las
-> entrevistas de la práctica son la oportunidad de preguntarlo al cliente objetivo.
+> interrupción de alto impacto, en una encuesta a 2.575 profesionales de 24 países. La
+> segunda encuesta de la práctica es la oportunidad de preguntarlo en Colombia.
 
 ### 3.4 Lo que indica la encuesta
 
@@ -227,8 +227,8 @@ ella salieron el propósito del producto, el perfil del cliente (sección 2) y e
 
 **Límites.** Respondieron entre 30 y 40 personas; el total exacto y la distribución por países están por
 confirmar con el archivo original. El formulario estaba en inglés y no hubo muestreo, así que los
-resultados orientan, pero no representan a las pymes colombianas. Las entrevistas de la práctica
-(sección 19) contrastan justamente ese punto.
+resultados orientan, pero no representan a las pymes colombianas. La práctica repite la
+encuesta en español y dirigida a Colombia (sección 19) para contrastar justamente ese punto.
 
 Las proyecciones financieras que se hicieron en esa asignatura (inversión, ventas, gastos y cobertura
 por ciudades) fueron un ejercicio de clase con supuestos. No respaldan ninguna cifra de este documento.
@@ -1114,6 +1114,7 @@ Los logs contienen IPs, rutas internas y a veces credenciales. Versiones anterio
 | La causa raíz no llega al 80% | Media | Alto | Los fallos están localizados (sección 16). Si no se alcanza, se entrega la medición real con el análisis de lo pendiente |
 | Durante la operación continua no ocurre ninguna falla espontánea | Alta | Medio | Provocar al menos una falla por semana y reportarla aparte de las espontáneas |
 | La validación en un servidor propio no representa a un cliente | Alta | Medio | Declararlo como limitación. Si una empresa se interesa, se suma con autorización escrita, sin que los resultados dependan de ella |
+| La segunda encuesta recibe pocas respuestas | Media | Medio | El compromiso es publicarla 4 semanas y analizar lo que llegue. El modelo de negocio se apoya también en la primera encuesta, los precios de la competencia y el costo medido |
 | El tiempo no alcanza, porque la práctica coincide con otras obligaciones académicas | Media | Alto | Alcance reducido desde el inicio y orden de recorte definido (sección 20) |
 | Fuga de datos sensibles hacia el proveedor del modelo | Baja | Alto | Sanitización, Modo 1 y una aplicación sin datos personales de terceros en el servidor de validación. El sanitizador no es infalible |
 | Falsos positivos excesivos | Baja | Alto | 0 en 15 casos negativos y en 18 días de operación continua del prototipo. Se vigila en las 4 semanas de la práctica |
@@ -1122,7 +1123,7 @@ Los logs contienen IPs, rutas internas y a veces credenciales. Versiones anterio
 | Proveedor de LLM cambia límites | Media | Medio | 2 backends intercambiables (antes 3 con Ollama; mitigación más débil sin respaldo local) |
 | Falla la red durante demo | Media | Alto | Informes pregenerados |
 | Se pierde el VPS de pruebas | Media | Medio | Entorno propio, con snapshot antes de cada tanda. Migrar a otro proveedor si se reclama la instancia |
-| Un competidor con más recursos cubre a las pymes | Media | Alto | Diferenciarse en instalación, idioma y costo (sección 3.2) y contrastarlo en las entrevistas |
+| Un competidor con más recursos cubre a las pymes | Media | Alto | Diferenciarse en instalación, idioma y costo (sección 3.2) y contrastarlo en la comparación de precios |
 
 ---
 
@@ -1145,12 +1146,12 @@ Esto **no** cuenta como resultado de la práctica.
 - Empaquetar el producto y escribir los manuales de instalación y uso
 - Operación continua de 4 semanas en Modo 1, en un servidor propio con una aplicación en uso
 - Prueba de comprensibilidad con 5 personas no especialistas
-- Análisis de la encuesta, 5 entrevistas, costo por cliente, precio y modelo de negocio
+- Análisis de la encuesta existente, segunda encuesta en español para Colombia, comparación de precios con la competencia, costo por cliente y modelo de negocio
 
 ### Fuera del alcance de la práctica
 
 - Ampliar los Modos 2 y 3, o activarlos durante la validación
-- Piloto en empresas: es deseable, pero no es un compromiso
+- Piloto en empresas y entrevistas: son deseables, pero no son un compromiso
 - Dupla planificador/ejecutor (sección 14.6)
 - Panel web con historial, notificaciones por correo o Telegram
 - Control de licencias, cobro, constitución legal de la empresa y proyecciones financieras a varios años
@@ -1169,17 +1170,17 @@ empaquetado, (3) validación, (4) modelo de negocio.
 |---|---|---|
 | 1–2 | Montar el servidor, repetir la medición inicial y corregir el criterio de detección de la fuga de memoria | 1 |
 | 3–6 | Mejorar el recolector y el prompt; definir los 3 escenarios reservados | 1 |
+| 6–9 | Publicar la segunda encuesta, en español, en comunidades de tecnología de Colombia | 4 |
 | 7–8 | Medir la versión mejorada: 51 corridas | 1 |
 | 7–9 | Preparar el paquete y los manuales; probarlos con una persona externa | 2 |
-| 8–12 | Entrevistar a 5 responsables de tecnología | 4 |
 | 10–13 | Operar el agente de forma continua y corregir los hallazgos | 3 |
 | 11–12 | Prueba de comprensibilidad | 3 |
-| 13–14 | Definir costos, precio y modelo de negocio | 4 |
+| 12–14 | Comparar precios, definir costos y modelo de negocio | 4 |
 | 14–16 | Publicar la versión 1.0 y elaborar el informe final | Todos |
 
 El punto de control es la semana 8: ahí se sabe si la precisión mejoró lo suficiente para dejar el
-agente en operación continua. Si el plan se atrasa, primero se recorta el número de entrevistas y
-después el de semanas de operación. La medición no se recorta, porque es lo que demuestra el resultado.
+agente en operación continua. Si el plan se atrasa, primero se acorta la segunda encuesta y después
+las semanas de operación. La medición no se recorta, porque es lo que demuestra el resultado.
 
 El cronograma de 10 semanas del prototipo quedó en [`doctor-jk-roadmap.md`](doctor-jk-roadmap.md).
 
@@ -1261,7 +1262,7 @@ El cliente no necesita cuenta propia de Cloudflare ni gestionar tokens de API. B
 ### Modelo de precio
 
 - Prueba gratuita: hasta 5 servidores durante 30 días, funcionalidad completa
-- Después del periodo de prueba: suscripción anual de **650.000 pesos por hasta 10 servidores**. Es un valor preliminar, estimado a partir de la encuesta (sección 3.4): equivale a unos 5.400 pesos por servidor al mes si se usan los 10, dentro del rango que aceptó el 66 % de las respuestas. La práctica lo confirma o lo corrige con las entrevistas y el costo por cliente
+- Después del periodo de prueba: suscripción anual de **650.000 pesos por hasta 10 servidores**. Es un valor preliminar, estimado a partir de la encuesta (sección 3.4): equivale a unos 5.400 pesos por servidor al mes si se usan los 10, dentro del rango que aceptó el 66 % de las respuestas. La práctica lo confirma o lo corrige con la segunda encuesta, los precios de la competencia y el costo por cliente
 
 Se rechaza explícitamente el modelo de precio por incidente: penaliza a quien más problemas tiene, que es justamente quien más necesita la herramienta.
 

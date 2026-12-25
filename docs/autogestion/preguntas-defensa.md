@@ -55,7 +55,7 @@ lineamiento pide un resultado verificable, y aquí cada objetivo tiene una medid
 Por dos vías. Una encuesta internacional a 2.575 profesionales reporta 41 minutos en promedio para
 detectar una falla grave y 54 para resolverla. Y en nuestra encuesta exploratoria, el 57 % no paga por
 ninguna herramienta de monitoreo: ahí hay un espacio sin atender. La nuestra es pequeña y se difundió en foros: sirve para orientar, no
-para demostrar. Por eso incluyo entrevistas.
+para demostrar. Por eso la repito en español y dirigida a Colombia.
 
 **7. ¿Por qué no usar Datadog u otra herramienta que ya existe?**
 Son buenas y también investigan con inteligencia artificial. Pero Datadog trabaja sobre su propia
@@ -65,63 +65,69 @@ Doctor J/K es para quien no tiene nada de eso: se instala en el servidor y expli
 **8. ¿De dónde sale el precio?**
 De la encuesta. El plan de 650.000 pesos al año equivale a unos 1,7 dólares por servidor al mes si se
 usan los 10, dentro del rango que aceptó el 66 %. Es preliminar: la práctica lo confirma o lo corrige
-con entrevistas y con el costo real.
+con la segunda encuesta, los precios de la competencia y el costo real.
 
-**9. ¿Cuánto vas a vender?**
+**9. ¿Por qué no entrevistas empresas?**
+Porque no quiero comprometer un resultado que depende de contactos que hoy no tengo. Uso fuentes que sí
+puedo garantizar: dos encuestas, los precios publicados de la competencia y el costo medido. Sé que una
+encuesta dice qué prefiere la gente, pero no por qué. Si Konemprendimiento me conecta con una empresa,
+la entrevisto y lo sumo.
+
+**10. ¿Cuánto vas a vender?**
 La práctica no promete ventas. Mientras el diagnóstico se equivoque en más de la mitad de los casos, no
 sería responsable venderlo. El resultado de negocio es el modelo: a quién, a qué precio, a qué costo y
 cómo conseguir los primeros clientes.
 
-**10. ¿Por qué lo pruebas en un servidor tuyo y no en una empresa?**
+**11. ¿Por qué lo pruebas en un servidor tuyo y no en una empresa?**
 Porque un resultado de la práctica no puede depender de que una empresa acepte. Es una limitación y el
 documento la reconoce. Si aparece una interesada, se suma con autorización escrita.
 
 ## Sobre la parte técnica
 
-**11. ¿Por qué acierta solo el 41 %?**
+**12. ¿Por qué acierta solo el 41 %?**
 Porque le faltan datos, más que inteligencia. De los 16 diagnósticos que fallaron o quedaron a medias,
 en 12 el programa no recogió el dato clave. Por ejemplo, veía que la memoria se acababa, pero no qué
 programa la consumía. Otros 3 tenían el dato y el modelo no lo usó, y 1 agregó una suposición.
 
-**12. ¿Es realista llegar al 80 %?**
+**13. ¿Es realista llegar al 80 %?**
 Sí, aunque es exigente. Si se corrigen esos 12 casos, serían 23 de 27, el 85 %. No está garantizado:
 tener el dato no asegura que el modelo lo use bien. Si no llego, entrego la medición real y explico qué
 faltó.
 
-**13. ¿Cómo sé que no lo ajustaste solo para pasar tus propias pruebas?**
+**14. ¿Cómo sé que no lo ajustaste solo para pasar tus propias pruebas?**
 Agrego 3 fallas nuevas que no uso durante el ajuste y las reporto aparte. Si acierta en las conocidas y
 falla en las nuevas, se va a notar.
 
-**14. ¿No es solo ChatGPT con otro nombre?**
+**15. ¿No es solo ChatGPT con otro nombre?**
 No. El modelo redacta el diagnóstico al final. Antes, el programa tiene que distinguir una falla real de
 un pico normal, reunir los datos correctos y ocultar la información sensible. De hecho, la mayoría de
 los errores actuales viene de los datos que recibe el modelo, no del modelo.
 
-**15. ¿Y si la inteligencia artificial se equivoca y daña el servidor?**
+**16. ¿Y si la inteligencia artificial se equivoca y daña el servidor?**
 En la práctica el agente solo informa; no modifica nada. La corrección automática existe en el
 prototipo, pero queda apagada. Además, cada informe dice qué tan seguro está y qué causas descartó.
 
-**16. ¿Qué pasa con los datos privados?**
+**17. ¿Qué pasa con los datos privados?**
 Antes de enviar algo al modelo, el programa oculta direcciones, contraseñas y nombres de usuario. Ese
 filtro no es perfecto y sus límites están documentados. Por eso el servidor de prueba no tendrá datos
 personales de otras personas.
 
 ## Sobre la viabilidad
 
-**17. ¿Alcanzas a hacer todo en 16 semanas?**
+**18. ¿Alcanzas a hacer todo en 16 semanas?**
 Sí, porque no empiezo de cero y porque recorté el alcance: no hay panel web, aplicación móvil, cobros ni
-constitución de la empresa. La semana 8 es el punto de control. Si me atraso, reduzco entrevistas antes
-que mediciones.
+constitución de la empresa. La semana 8 es el punto de control. Si me atraso, acorto la
+encuesta antes que las mediciones.
 
-**18. ¿Cuánto cuesta hacerlo?**
+**19. ¿Cuánto cuesta hacerlo?**
 Poco: un computador, un servidor virtual de bajo costo y el uso del modelo, que sale en menos de un
 centavo de dólar por informe.
 
-**19. ¿Qué entregas al final?**
+**20. ¿Qué entregas al final?**
 La versión 1.0 con su informe de medición, el paquete con sus manuales, el informe de las 4 semanas de
 operación, la prueba de comprensión y el modelo de negocio.
 
-**20. ¿Qué pasa después de la práctica?**
+**21. ¿Qué pasa después de la práctica?**
 Con un producto medido y un precio sustentado, el paso siguiente es probarlo con una primera empresa.
 Ahí se decide si Beetle se constituye.
 
