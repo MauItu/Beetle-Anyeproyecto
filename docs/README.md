@@ -27,7 +27,7 @@ docs/
 
 | Documento | Contenido |
 |---|---|
-| [autogestion/](autogestion/) | Anteproyecto (4 páginas, con la estructura de los lineamientos). Los campos en amarillo están por completar. **No subir al repositorio la versión con código estudiantil**. Incluye las [preguntas y respuestas](autogestion/preguntas-defensa.md) para sustentarlo |
+| [autogestion/](autogestion/) | Anteproyecto (4 páginas y una de referencias, con la estructura de los lineamientos y cronograma del 25 de enero al 15 de mayo de 2027). El código estudiantil y el correo van en amarillo a propósito: el repositorio es público. **No subir la versión completa**. Incluye las [preguntas y respuestas](autogestion/preguntas-defensa.md) para sustentarlo |
 | [arquitectura.md](arquitectura.md) | Contratos entre módulos, privacidad, modos, salvaguardas y formato del plan del Modo 3 |
 | [doctor-jk-proyecto.md](doctor-jk-proyecto.md) | v5.1. Ikigai, problema, solución, arquitectura, stack, costos, prompt, remediador, escenarios, métricas, riesgos, modelo de producto |
 | [doctor-jk-roadmap.md](doctor-jk-roadmap.md) | Histórico: las 10 fases del prototipo, con su duración y su lista de recorte |

@@ -1163,20 +1163,24 @@ Esto **no** cuenta como resultado de la práctica.
 
 ## 20. Cronograma
 
-Plan de 16 semanas de la práctica. Los objetivos son los del anteproyecto: (1) precisión, (2)
-empaquetado, (3) validación, (4) modelo de negocio.
+Plan de 16 semanas de la práctica, del 25 de enero al 15 de mayo de 2027: las fechas de clases del
+[calendario académico de pregrado 2027-1](https://www.konradlorenz.edu.co/wp-content/uploads/2026/10/2027-1-calendario-academico-pregrado.pdf).
+Los objetivos son los del anteproyecto: (1) precisión, (2) empaquetado, (3) validación, (4) modelo de
+negocio.
 
-| Semanas | Actividad | Objetivo |
-|---|---|---|
-| 1–2 | Montar el servidor, repetir la medición inicial y corregir el criterio de detección de la fuga de memoria | 1 |
-| 3–6 | Mejorar el recolector y el prompt; definir los 3 escenarios reservados | 1 |
-| 6–9 | Publicar la segunda encuesta, en español, en comunidades de tecnología de Colombia | 4 |
-| 7–8 | Medir la versión mejorada: 51 corridas | 1 |
-| 7–9 | Preparar el paquete y los manuales; probarlos con una persona externa | 2 |
-| 10–13 | Operar el agente de forma continua y corregir los hallazgos | 3 |
-| 11–12 | Prueba de comprensibilidad | 3 |
-| 12–14 | Comparar precios, definir costos y modelo de negocio | 4 |
-| 14–16 | Publicar la versión 1.0 y elaborar el informe final | Todos |
+| Semanas | Fechas de 2027 | Actividad | Objetivo |
+|---|---|---|---|
+| 1–2 | 25 ene – 7 feb | Montar el servidor, repetir la medición inicial y corregir el criterio de detección de la fuga de memoria | 1 |
+| 3–6 | 8 feb – 7 mar | Mejorar el recolector y el prompt; definir los 3 escenarios reservados | 1 |
+| 6–9 | 1 – 28 mar | Publicar la segunda encuesta, en español, en comunidades de tecnología de Colombia | 4 |
+| 7–8 | 8 – 21 mar | Medir la versión mejorada: 51 corridas | 1 |
+| 7, 8 y 10 | 8 – 21 mar y 29 mar – 4 abr | Preparar el paquete y los manuales; probarlos con una persona externa | 2 |
+| 10–13 | 29 mar – 25 abr | Operar el agente de forma continua y corregir los hallazgos | 3 |
+| 11–12 | 5 – 18 abr | Prueba de comprensibilidad | 3 |
+| 12–14 | 12 abr – 2 may | Analizar la segunda encuesta, comparar precios, definir costos y modelo de negocio | 4 |
+| 14–16 | 26 abr – 15 may | Publicar la versión 1.0 y elaborar el informe final | Todos |
+
+La semana 9 (22 al 27 de marzo) es de receso académico: solo queda abierta la encuesta.
 
 El punto de control es la semana 8: ahí se sabe si la precisión mejoró lo suficiente para dejar el
 agente en operación continua. Si el plan se atrasa, primero se acorta la segunda encuesta y después

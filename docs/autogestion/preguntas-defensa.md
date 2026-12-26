@@ -23,8 +23,9 @@ escritas para decirse en voz alta: primero la idea, después el dato. Todas las 
 | Causa correcta | 11 de 27 (41 %). Meta: al menos 22 de 27 (80 %) |
 | Tiempo hasta el informe | Unos 2 minutos (mediana de 115 segundos) |
 | Costo de inteligencia artificial por informe | Menos de un centavo de dólar |
+| Duración de la práctica | 16 semanas: del 25 de enero al 15 de mayo de 2027 |
 | Precio preliminar | 650.000 pesos al año, hasta 10 servidores |
-| Encuesta | 57 % no paga hoy por monitoreo; 66 % pagaría entre 1 y 7 dólares al mes por servidor |
+| Encuesta | Entre 30 y 40 respuestas: 57 % no paga hoy por monitoreo; 66 % pagaría entre 1 y 7 dólares al mes por servidor |
 
 ## Sobre la modalidad
 
@@ -116,8 +117,9 @@ personales de otras personas.
 
 **18. ¿Alcanzas a hacer todo en 16 semanas?**
 Sí, porque no empiezo de cero y porque recorté el alcance: no hay panel web, aplicación móvil, cobros ni
-constitución de la empresa. La semana 8 es el punto de control. Si me atraso, acorto la
-encuesta antes que las mediciones.
+constitución de la empresa. Va del 25 de enero al 15 de mayo de 2027, las mismas fechas de clases del
+calendario académico. En el receso, la semana 9, solo queda abierta la encuesta. La semana 8 es el punto
+de control. Si me atraso, acorto la encuesta antes que las mediciones.
 
 **19. ¿Cuánto cuesta hacerlo?**
 Poco: un computador, un servidor virtual de bajo costo y el uso del modelo, que sale en menos de un
