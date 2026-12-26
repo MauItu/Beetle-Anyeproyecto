@@ -25,7 +25,7 @@ escritas para decirse en voz alta: primero la idea, después el dato. Todas las 
 | Costo de inteligencia artificial por informe | Menos de un centavo de dólar |
 | Duración de la práctica | 16 semanas: del 25 de enero al 15 de mayo de 2027 |
 | Precio preliminar | 650.000 pesos al año, hasta 10 servidores |
-| Encuesta | Entre 30 y 40 respuestas: 57 % no paga hoy por monitoreo; 66 % pagaría entre 1 y 7 dólares al mes por servidor |
+| Encuesta | 35 respuestas: 57 % no paga hoy por monitoreo; 66 % pagaría entre 1 y 7 dólares al mes por servidor |
 
 ## Sobre la modalidad
 

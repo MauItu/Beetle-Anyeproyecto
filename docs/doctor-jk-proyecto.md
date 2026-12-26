@@ -225,8 +225,8 @@ ella salieron el propósito del producto, el perfil del cliente (sección 2) y e
 | Gasto actual en herramientas de monitoreo | El 57 % no paga nada |
 | Disposición a pagar por servidor al mes | El 66 % pagaría entre 1 y 7 dólares |
 
-**Límites.** Respondieron entre 30 y 40 personas; el total exacto y la distribución por países están por
-confirmar con el archivo original. El formulario estaba en inglés y no hubo muestreo, así que los
+**Límites.** Respondieron 35 personas; la distribución por países está por confirmar con el archivo
+original. El formulario estaba en inglés y no hubo muestreo, así que los
 resultados orientan, pero no representan a las pymes colombianas. La práctica repite la
 encuesta en español y dirigida a Colombia (sección 19) para contrastar justamente ese punto.
 
